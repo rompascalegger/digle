@@ -27,6 +27,15 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .rund:hover { background: rgba(58, 44, 34, .85); }
 .rund .aus { display: none; } .rund.stumm .an { display: none; } .rund.stumm .aus { display: inline; } .rund.stumm { color: var(--leise); }
 
+#kOrt.ruft { animation: ruft 1.5s ease-in-out infinite; }
+/* Erzwaage: Der Balken füllt sich bis zur nächsten reichen Ader. */
+#erz { position: fixed; left: calc(var(--rand) + 2px); top: calc(var(--oben) + 48px); display: flex; align-items: center; gap: 7px; padding: 6px 13px 9px 9px; border-radius: 11px; background: var(--platte); border: 1px solid var(--linie); overflow: hidden; pointer-events: none; }
+#erz svg { width: 21px; height: 21px; } #erz b { font-weight: 600; font-variant-numeric: tabular-nums; min-width: 3.2em; text-align: right; }
+#erz i { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--gold); transform-origin: 0 50%; transform: scaleX(var(--voll, 0)); transition: transform .4s; }
+#erz svg { color: var(--f, var(--gips)); fill: color-mix(in srgb, var(--f, transparent) 45%, transparent); } #erz span { color: var(--leise); }
+#erz.tickt b { animation: tickt .3s; } @keyframes tickt { 30% { color: var(--gold); transform: scale(1.12); } }
+body:not([data-ort="berg"]) #erz, body:not([data-ansicht="graben"]) #erz { display: none; }
+
 /* Werkzeugleiste */
 #werkzeuge { position: fixed; left: 0; right: 0; width: max-content; margin-inline: auto; bottom: var(--unten); display: flex; gap: 4px; padding: 6px; border-radius: 16px; background: var(--platte); border: 1px solid var(--linie); transition: transform .35s cubic-bezier(.3, .8, .3, 1), opacity .25s; }
 #werkzeuge button { position: relative; width: 58px; height: 54px; display: grid; place-items: center; border-radius: 11px; color: var(--leise); transition: background .15s, color .15s; }
@@ -55,7 +64,7 @@ body.finger #werkzeuge kbd { display: none; }
 #kraftring { position: fixed; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity .12s; pointer-events: none; }
 #kraftring.da { opacity: 1; }
 #kraftring i, #kraftring::after { content: ""; position: absolute; left: -46px; top: -46px; width: 92px; height: 92px; border-radius: 50%; }
-#kraftring i { background: conic-gradient(var(--farbe, var(--tuch-hell)) calc(var(--kraft, 0) * 360deg), rgba(23, 17, 13, .5) 0); -webkit-mask: radial-gradient(closest-side, transparent 82%, #000 83.500% 98%, transparent 99%); mask: radial-gradient(closest-side, transparent 82%, #000 83.500% 98%, transparent 99%); filter: drop-shadow(0 0 3px rgba(0, 0, 0, .5)); }
+#kraftring i { background: conic-gradient(var(--farbe, var(--tuch-hell)) calc(var(--kraft, 0) * 360deg), rgba(23, 17, 13, .5) 0); -webkit-mask: radial-gradient(closest-side, transparent 82%, #000 83.5% 98%, transparent 99%); mask: radial-gradient(closest-side, transparent 82%, #000 83.5% 98%, transparent 99%); filter: drop-shadow(0 0 3px rgba(0, 0, 0, .5)); }
 #kraftring::after { transform: rotate(calc(var(--grenze, .37) * 360deg)); background: linear-gradient(var(--gips), var(--gips)) 50% 0 / 3px 12px no-repeat; }
 body.finger #kraftring { display: none; }
 
@@ -64,22 +73,24 @@ body.finger #kraftring { display: none; }
 #geste svg { width: 42px; height: 56px; stroke-width: 2; filter: drop-shadow(0 2px 8px rgba(0, 0, 0, .6)); }
 #geste .taste { fill: var(--gips); stroke: none; animation: halten 2.2s infinite; }
 @keyframes halten { 0%, 12% { opacity: 0; } 18%, 62% { opacity: 1; } 68%, 100% { opacity: 0; } }
-body.finger #geste { display: none; }
+body.finger #geste, body:not([data-ansicht="graben"]) #geste { display: none; }
 
 /* Beschriftung beim Bergen */
 #zettel { position: fixed; left: 50%; bottom: calc(var(--unten) + 14px); transform: translateX(-50%); width: min(430px, calc(100vw - 32px)); text-align: center; padding: 14px 20px 15px; border-radius: 14px; background: var(--platte); border: 1px solid var(--linie); animation: auf .35s cubic-bezier(.2, .8, .3, 1); pointer-events: none; }
-#zettel h2, #stueck h2 { font-size: 21px; font-weight: 600; line-height: 1.2; }
+#zettel h2, #stueck h2, #werk h2 { font-size: 21px; font-weight: 600; line-height: 1.2; }
 .neu { color: var(--tuch-hell); font-weight: 600; } .gold { color: var(--gold); }
 #zettel .wert { font-size: clamp(44px, 9vh, 64px); font-weight: 300; line-height: 1.1; font-variant-numeric: tabular-nums; }
 #zettel .nach { visibility: hidden; } #zettel.fertig .nach { visibility: visible; animation: auf .35s cubic-bezier(.2, .8, .3, 1); }
 #zettel.fertig .wert { animation: stempel .42s cubic-bezier(.2, 1.5, .4, 1); } #zettel.fertig:is(.r2, .r3) :is(.wert, .rang) { color: var(--gold); } #zettel .rang { font-size: 17px; font-weight: 600; }
 @keyframes stempel { from { transform: scale(1.38); } }
-/* Sammelreihe der fünf Arten */
-.reihe { display: flex; justify-content: center; gap: 8px; margin: 12px 0 2px; }
-.reihe span { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; border: 1px dashed rgba(236, 219, 188, .3); color: rgba(236, 219, 188, .34); }
-.reihe svg { width: 23px; height: 23px; stroke-width: 1.4; } .reihe .da { border: 1px solid transparent; background: rgba(236, 219, 188, .16); color: var(--gips); }
-.reihe .frisch { background: var(--gold); color: #2b1a0c; } #zettel.fertig .frisch { animation: stempel .5s .25s cubic-bezier(.2, 1.7, .4, 1) backwards; }
-#ergebnis .reihe { margin-top: 18px; } #fuss .reihe { margin-bottom: 12px; }
+/* Kleine Bilder aller Arten, gefundene farbig */
+.bildchen { display: block; width: 44px; height: 44px; flex: none; background: url(../bilder/arten.webp?v=4) 0 0 / calc(var(--spalten, 12) * 100%) auto no-repeat; filter: grayscale(1) brightness(.5) contrast(.8); opacity: .5; }
+.bildchen.da { filter: none; opacity: 1; }
+.reihe { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin: 10px auto 0; }
+.reihe .frisch { border-radius: 50%; background-color: transparent; box-shadow: 0 0 0 2px var(--gold); } #zettel.fertig .frisch { animation: stempel .5s .25s cubic-bezier(.2, 1.7, .4, 1) backwards; }
+.reihe.viele { max-width: 300px; } .reihe.viele .bildchen { width: 40px; height: 40px; }
+.schalter { display: inline-flex; gap: 3px; padding: 3px; border-radius: 12px; background: rgba(236, 219, 188, .1); border: 1px solid var(--linie); } .schalter button { min-height: 38px; padding: 6px 16px; border-radius: 9px; color: var(--leise); font-weight: 600; } .schalter button[aria-pressed="true"] { background: var(--gips); color: #2b2018; }
+dialog .schalter { margin-bottom: 18px; } #fuss .schalter { background: var(--platte); margin-bottom: 4px; }
 .leise { color: var(--leise); }
 @keyframes auf { from { opacity: 0; translate: 0 12px; } }
 
@@ -95,6 +106,7 @@ body.finger #geste { display: none; }
 .taste { min-height: 44px; padding: 10px 20px; border-radius: 11px; background: rgba(236, 219, 188, .12); border: 1px solid var(--linie); font-weight: 600; transition: background .15s; }
 button.taste:hover { background: rgba(236, 219, 188, .22); }
 .taste.voll { background: var(--gips); border-color: transparent; color: #2b2018; } button.taste.voll:hover { background: #fff0d2; }
+.taste.klein { min-height: 36px; padding: 5px 15px; margin-top: 9px; font-size: 14px; }
 .taste.rot { background: #a42a1d; border-color: transparent; color: #fff1e4; } button.taste.rot:hover { background: #bd3424; }
 
 /* Vitrine */
@@ -102,9 +114,10 @@ button.taste:hover { background: rgba(236, 219, 188, .22); }
 #stueck .kopfzeile { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; }
 #stueck .kopfzeile b { font-size: 21px; font-weight: 400; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #stueck ul { list-style: none; padding: 0; margin: 8px 0 0; font-size: 14px; } #stueck li { display: flex; justify-content: space-between; gap: 16px; padding: 4px 0; border-top: 1px solid var(--linie); } #stueck li span:last-child { font-variant-numeric: tabular-nums; white-space: nowrap; }
-#stueck .unter { display: flex; align-items: center; gap: 8px; margin-top: 14px; } #stueck .unter .taste:last-child { margin-left: auto; }
+#stueck .unter { display: flex; align-items: center; gap: 8px; margin-top: 14px; } #stueck .luecke { flex: 1; }
 #fuss { position: fixed; left: 0; right: 0; bottom: var(--unten); padding: 0 var(--rand); text-align: center; }
-#fuss p { max-width: 520px; margin: 0 auto 12px; text-wrap: balance; text-shadow: 0 1px 8px #000; }
+.blaetter { display: flex; justify-content: center; align-items: center; gap: 14px; margin: 10px 0 12px; } .blaetter p { min-width: min(330px, 56vw); }
+#fuss p { max-width: 520px; margin: 0; text-wrap: balance; text-shadow: 0 1px 8px #000; }
 
 /* Karten */
 dialog { color-scheme: dark; margin: auto; border: 1px solid var(--linie); border-radius: 20px; padding: 24px; width: min(460px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; background: var(--platte-dicht); color: var(--gips); box-shadow: 0 30px 80px rgba(0, 0, 0, .55); }
@@ -120,6 +133,16 @@ dialog p + p { margin-top: 8px; }
 .wahl button b { font-size: 18px; line-height: 1.2; } .wahl button span { font-size: 14px; line-height: 1.35; color: #594733; } .wahl button .hin { margin-top: auto; padding-top: 12px; color: #30241a; font-weight: 600; }
 .wahl .tag { background: var(--tuch); color: #f4ead5; } .wahl .tag:hover:not(:disabled) { background: #3a7885; } .wahl .tag span { color: #cfe0df; } .wahl .tag .hin { color: #f4ead5; } .wahl .tag .glut { color: var(--gold); font-weight: 600; }
 .wahl button:disabled { cursor: default; background: #2a343399; color: var(--leise); } .wahl button:disabled span { color: var(--leise); }
+/* Orte in ihren Farben, Adern in ihrer Gesteinsfarbe. Das Band läuft schräg durch die Karte. */
+.wahl .ort_strand { background: linear-gradient(172deg, #2f8f9b 0 62px, #dff0ea 63px 66px, #dcc49a 67px) border-box; } .wahl .ort_strand:hover:not(:disabled) { background: linear-gradient(172deg, #3aa3b0 0 62px, #f1fffa 63px 66px, #e9d3ab 67px) border-box; } .wahl .ort_strand b { color: #fff; margin-bottom: 26px; }
+.wahl .ort_berg, .wahl .ort_berg:hover:not(:disabled) { background: linear-gradient(168deg, #5b5a5c 0 44%, #14624a 44.4% 62%, #474648 62.4%) border-box; color: #fff; } .wahl .ort_berg :is(span, .hin) { color: #fff; } .wahl .ort_berg:hover { filter: brightness(1.12); }
+.wahl .floez { --f: #59493a; --g: #8c8377; color: #fff; min-height: 0; padding: 13px 14px; }
+.wahl .floez, .wahl .floez:hover:not(:disabled) { background: linear-gradient(174deg, var(--g) 0 24%, var(--f) 24.4% 74%, var(--g) 74.4%) border-box; } .wahl .floez:hover:not(:disabled) { filter: brightness(1.15); }
+.wahl .floez b, .wahl .floez span { color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .85); } .wahl .floez .hin { margin-top: 2px; padding-top: 0; color: var(--gold); }
+.wahl .ort_strand .steine { background: rgba(60, 38, 18, .78); margin-top: 0; } .wahl .steine { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; margin: 9px 0 8px; padding: 5px; border-radius: 10px; background: rgba(12, 9, 8, .62); } .wahl .steine .bildchen { width: 100%; height: auto; aspect-ratio: 1; }
+.wahl.adern { grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); } dialog.riesig { width: min(1060px, calc(100vw - 24px)); }
+.unterwahl { margin-top: 14px; }
+.erzstand { margin: 0 0 16px; } .erzstand i { display: block; height: 6px; border-radius: 3px; margin-bottom: 8px; background: linear-gradient(90deg, var(--gold) calc(var(--voll) * 100%), rgba(236, 219, 188, .15) 0); } .erzstand p { font-size: 14px; color: var(--leise); }
 .zeile { display: flex; align-items: center; justify-content: space-between; gap: 18px; min-height: 48px; border-top: 1px solid var(--linie); padding: 6px 0; } .zeile:first-of-type { border-top: 0; }
 .zeile input[type=range] { width: 150px; accent-color: var(--gips); } .zeile input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--gips); }
 select { font: inherit; color: var(--gips); background: #35291f; border: 1px solid var(--linie); border-radius: 9px; padding: 8px 10px; max-width: 220px; }
@@ -133,6 +156,31 @@ dialog a { color: var(--tuch-hell); } dialog textarea { width: 100%; height: 130
 .fehler { position: fixed; inset: 0; display: grid; place-items: center; padding: 30px; text-align: center; } .fehler p { max-width: 440px; font-size: 17px; }
 
 /* Während gezeigt, ausgewertet oder die Vitrine offen ist, tritt die Bedienung zurück. */
+/* Werkstatt */
+#werk { position: fixed; left: 50%; bottom: var(--unten); transform: translateX(-50%); width: min(660px, calc(100vw - 20px)); max-height: 56vh; overflow: hidden auto; color-scheme: dark; padding: 14px 18px 16px; border-radius: 16px; background: var(--platte); border: 1px solid var(--linie); }
+#werk .kopfzeile { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; } #werk .kopfzeile b { font-size: 21px; font-weight: 400; font-variant-numeric: tabular-nums; white-space: nowrap; } #werk .kopfzeile.leise { font-size: 14px; } #werk .aus { white-space: nowrap; }
+#werk .unter { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; } #werk .unter .taste { flex: 1 1 auto; }
+.steinwahl { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; margin-top: 12px; } .steinwahl button { display: grid; justify-items: center; align-content: start; gap: 1px; padding: 8px 6px 10px; border-radius: 12px; background: rgba(236, 219, 188, .07); border: 1px solid transparent; text-align: center; line-height: 1.25; } .steinwahl button:hover { background: rgba(236, 219, 188, .16); }
+.steinwahl .bildchen { width: 66px; height: 66px; } .steinwahl b { font-size: 14px; font-weight: 600; } .steinwahl span { font-size: 13px; color: var(--leise); }
+.formen { display: flex; gap: 6px; margin: 11px -18px 0; padding: 2px 18px 6px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: rgba(236, 219, 188, .3) transparent; } .formen button { flex: 1 0 auto; display: grid; justify-items: center; gap: 4px; padding: 8px 9px 7px; border-radius: 11px; color: var(--leise); font-size: 12.5px; background: rgba(236, 219, 188, .06); } .formen svg { width: 40px; height: 40px; stroke-width: .42; } .formen button:hover { color: var(--gips); } .formen button[aria-pressed="true"] { background: var(--gips); color: #2b2018; }
+.regler { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 22px; margin-top: 8px; } .regler label { display: grid; grid-template-columns: auto 1fr 2.4em; align-items: center; gap: 10px; min-height: 36px; } .regler input { width: 100%; accent-color: var(--gips); } .regler output { font-variant-numeric: tabular-nums; text-align: right; } .regler label:nth-last-child(2):first-child { grid-column: 1 / -1; }
+.bri { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr 3em; align-items: center; gap: 10px; } .bri i { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--tuch-hell) calc(var(--voll, 0) * 100%), rgba(236, 219, 188, .15) 0); } .bri b { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; } .bri.gold b { color: var(--gold); } .bri.gold i { background: linear-gradient(90deg, var(--gold) calc(var(--voll, 0) * 100%), rgba(236, 219, 188, .15) 0); }
+.stufen { display: flex; gap: 6px; } .stufen i { width: 11px; height: 11px; border-radius: 50%; border: 1.6px solid var(--leise); } .stufen .jetzt { border-color: var(--gips); background: rgba(236, 219, 188, .35); } .stufen .gut { background: var(--tuch-hell); border-color: var(--tuch-hell); } .stufen .halb { background: var(--gold); border-color: var(--gold); } .stufen .schlecht { background: #e0563c; border-color: #e0563c; }
+/* Tiefenanzeige: grünes Feld von --a bis --b */
+.tiefe { position: relative; height: 20px; margin: 14px 0; border-radius: 10px; overflow: hidden; background: linear-gradient(90deg, rgba(236, 219, 188, .13) calc(var(--a) * 100%), #3f9d86 0 calc(var(--b) * 100%), #8f2e21 0); } .tiefe.polier { background: rgba(236, 219, 188, .13); }
+.tiefe i { position: absolute; inset: 0; width: calc(var(--p, 0) * 100%); background: rgba(236, 219, 188, .32); } .tiefe b { position: absolute; top: 0; bottom: 0; left: calc(var(--p, 0) * 100% - 2px); width: 4px; background: #fff; } .tiefe.gruen { box-shadow: 0 0 0 2px var(--tuch-hell), 0 0 22px rgba(127, 216, 196, .55); } .tiefe.rot { box-shadow: 0 0 0 2px #e0563c; }
+.halten { width: 100%; min-height: 54px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } button.halten:active { background: #cbb88f; }
+.schau { text-align: center; } .schau .wert { font-size: clamp(40px, 8vh, 60px); font-weight: 300; line-height: 1.1; font-variant-numeric: tabular-nums; } .schau .rang { font-size: 17px; font-weight: 600; } .schau .nach { visibility: hidden; } .schau.fertig .nach { visibility: visible; animation: auf .35s cubic-bezier(.2, .8, .3, 1); } .schau.fertig .wert { animation: stempel .42s cubic-bezier(.2, 1.5, .4, 1); } .schau.fertig:is(.r2, .r3) :is(.wert, .rang) { color: var(--gold); }
+.metalle { display: grid; gap: 8px; margin-top: 12px; } .metalle div { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 7px; } .metalle span { min-width: 5.2em; color: var(--leise); text-align: right; } .metalle button { display: flex; align-items: center; gap: 7px; min-height: 40px; padding: 6px 13px 6px 8px; border-radius: 10px; background: rgba(236, 219, 188, .1); } .metalle button:hover { background: rgba(236, 219, 188, .22); } .metalle i { width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, var(--f) 42%, color-mix(in srgb, var(--f), #000 55%)); }
+
+/* Juwelier */
+.juwelier .kopfzeile { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; padding-right: 52px; } .juwelier h2 { padding: 0; margin-bottom: 6px; } .geld { font-size: 22px; font-weight: 600; color: var(--gold); font-variant-numeric: tabular-nums; white-space: nowrap; transform-origin: 100% 50%; } .geld.steigt { animation: tickt .22s infinite; }
+.wunsch { color: var(--tuch-hell); margin-bottom: 14px; } .juwelier .schalter { margin-bottom: 0; } .juwelier h3 { font-size: 16px; font-weight: 600; margin: 22px 0 0; } .juwelier .metalle + p { margin-top: 10px; font-size: 14px; }
+.theke { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); max-height: 42vh; overflow: hidden auto; padding: 3px; } .theke button { position: relative; padding-bottom: 12px; } .theke button[aria-pressed="true"] { border-color: var(--gold); background: rgba(255, 200, 115, .16); } .theke strong { font-weight: 600; margin-top: 3px; } .theke em { font-style: normal; font-size: 12.5px; color: var(--tuch-hell); } .theke em.leise { color: var(--leise); }
+.gem { width: 66px; height: 66px; display: grid; place-items: center; } .gem svg { width: 56px; height: 56px; stroke: color-mix(in srgb, var(--f), #fff 62%); stroke-width: .35; fill: var(--f); fill-opacity: .8; }
+.verkauf { width: 100%; margin-top: 12px; } .taste:disabled { cursor: default; opacity: .5; } .taste.voll:disabled { background: rgba(236, 219, 188, .12); color: var(--leise); }
+.metalle.kauf { display: flex; flex-wrap: wrap; } .metalle.kauf b { font-weight: 600; font-variant-numeric: tabular-nums; } .metalle.kauf button { padding-left: 10px; } .metalle button:disabled { opacity: .42; cursor: default; }
+
 body:not([data-ansicht="graben"]) :is(#werkzeuge, #lampe, #finger) { opacity: 0; pointer-events: none; visibility: hidden; }
 body[data-ansicht="zeigen"] #werkzeuge { transform: translateY(90px); }
 
@@ -143,9 +191,16 @@ body[data-ansicht="zeigen"] #werkzeuge { transform: translateY(90px); }
 }
 /* Kleines Handy quer: Der Winkelregler steht neben der Lampe statt darüber. */
 @media (max-width: 720px) and (max-height: 480px) { #winkelRegler { left: calc(var(--rand) + 90px); bottom: calc(var(--unten) + 78px); } }
+@media (max-width: 560px) { #kMarkt { display: none; } } @media (max-width: 430px) { #kTon { display: none; } }
 @media (max-width: 620px) {
+  #werk { padding: 12px 14px 14px; } .formen { margin-inline: -14px; padding-inline: 14px; } .formen svg { width: 34px; height: 34px; } .regler { grid-template-columns: 1fr; gap: 0; } .regler label { min-height: 32px; } #werk .unter { margin-top: 10px; } #werk .unter .taste { padding-inline: 10px; } .wahl .ort_strand b { margin-bottom: 12px; } .metalle span { width: 100%; text-align: center; }
   #lampe { width: 66px; height: 66px; } #ergebnis .leise { font-size: 12.500px; } #ergebnis h3 { font-size: 13.500px; } #ergebnis .drei { gap: 8px; } dialog { padding: 20px; } .wahl { gap: 10px; } .wahl button { min-height: 116px; padding: 14px 16px; }
   #ergebnis .unter { margin-top: 14px; gap: 6px 10px; } #ergebnis .unter :is(h1, span) { flex: 1 0 100%; text-align: center; } #ergebnis .unter .taste { flex: 1 1 auto; margin-top: 6px; padding-left: 12px; padding-right: 12px; }
 }
+@media (max-height: 480px) {
+  .wahl:not(.adern) { grid-template-columns: repeat(3, minmax(0, 1fr)); } dialog { padding: 16px 20px; } dialog .schalter { margin-bottom: 10px; } dialog h2 { margin-bottom: 10px; }
+  #fuss { display: grid; grid-template-columns: auto auto auto; justify-content: center; align-items: center; gap: 6px 12px; } #fuss .leise, #fuss br { display: none; } #fuss .schalter, #fuss .taste, .blaetter { margin: 0; } .blaetter { gap: 8px; } .blaetter p { min-width: 0; }
+}
+@media (max-height: 480px) { #werk { left: auto; right: var(--rand); transform: none; width: min(400px, 52vw); max-height: calc(100dvh - 80px); } #werk[data-phase="wahl"] { left: 50%; right: auto; transform: translateX(-50%); width: min(660px, calc(100vw - 20px)); } #werk .formen svg { width: 28px; height: 28px; } .regler { grid-template-columns: 1fr; gap: 0; } .regler label { min-height: 30px; } }
 @media (max-height: 460px) { #winkelRegler { height: 110px; } #schlagtaste { width: 74px; height: 74px; bottom: calc(var(--unten) + 70px); } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: .01s !important; transition-duration: .01s !important; } #geste .taste, #werkzeuge button.ruft { animation: none !important; } #werkzeuge button.ruft { box-shadow: inset 0 0 0 2px var(--tuch-hell); } }

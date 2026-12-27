@@ -4,7 +4,7 @@
   'use strict';
   const { netz, punkt, raster, normalen, rausch } = D.netzbau;
   const { cos, sin, abs, sign, pow, PI } = Math;
-  const HOLZ = 0, STAHL = 1, BORSTE = 2, LACK = 3, FILZ = 4, GUMMI = 5;
+  const HOLZ = 0, STAHL = 1, BORSTE = 2, LACK = 3, FILZ = 4, GUMMI = 5, BLANK = 6;
 
   function fertig(n, stoff) {
     const m = n.pos.length / 3, far = new Uint8Array(m * 4);
@@ -89,6 +89,51 @@
     ], 28, (p) => q([p[0], p[1], -p[2]]));
     return fertig(n, st);
   }
+  // Geologenpickel: Spitze im Ursprung, Schlagrichtung −y, Stiel entlang +x auf Höhe 46
+  function pickel() {
+    const n = netz(), st = [], stahl = [0.36, 0.36, 0.38], blank = [0.68, 0.67, 0.64], rot = [0.6, 0.1, 0.06], gummi = [0.16, 0.17, 0.19], K = 7;
+    const bogen = (p) => { const u = Math.min(1, (p[1] - 46) / 46); return [p[0] - K + K * (p[1] < 46 ? u * u : 0), p[1], p[2]]; };
+    zug(n, st, [
+      [0, 0, 0, 2.4, blank, STAHL], [0.15, 0.4, 0.4, 2.4, blank, STAHL], [9, 2, 2, 3, blank, STAHL, true], [9.2, 2.1, 2.1, 4, stahl, STAHL], [24, 3.7, 3.9, 5, stahl, STAHL], [37, 5.6, 6, 5, stahl, STAHL], [46, 7.4, 7.2, 5, stahl, STAHL], [55, 6, 6.2, 5, stahl, STAHL],
+      [60, 5.4, 5.6, 5, stahl, STAHL], [63, 6.8, 6.8, 5, stahl, STAHL, true], [72, 6.8, 6.8, 5, stahl, STAHL], [73, 6.2, 6.2, 5, blank, STAHL, true], [73, 0, 0, 5, blank, STAHL]
+    ], 36, bogen);
+    zug(n, st, [
+      [-15, 0, 0, 2.4, rot, LACK], [-15, 4.2, 3.4, 2.4, rot, LACK, true], [2, 4.6, 3.6, 2.4, rot, LACK], [20, 4, 3.2, 2.4, rot, LACK], [66, 4.2, 3.4, 2.4, rot, LACK, true],
+      [66, 5.6, 4.6, 2.4, gummi, GUMMI, true], [68, 6.2, 5, 2.4, gummi, GUMMI], [84, 5.6, 4.6, 2.4, gummi, GUMMI], [100, 6.4, 5.2, 2.4, gummi, GUMMI], [118, 5.8, 4.8, 2.4, gummi, GUMMI], [136, 6.8, 5.4, 2.4, gummi, GUMMI], [141, 5.6, 4.6, 2.4, gummi, GUMMI, true], [142, 0, 0, 2.4, gummi, GUMMI]
+    ], 30, (p) => [p[1], 46 + p[0], -p[2]]);
+    return fertig(n, st);
+  }
+  // ---------- Strand ----------
+  // Handschaufel: Spitze im Ursprung, gewölbtes Blatt, Stiel entlang +y
+  function schaufel() {
+    const n = netz(), st = [], stahl = [0.62, 0.63, 0.64], lack = [0.14, 0.44, 0.5], holz = [0.6, 0.4, 0.22], messing = [0.72, 0.54, 0.28], bogen = (p) => [p[0], p[1], p[2] + (p[1] < 52 ? 0.032 * p[0] * p[0] * (1 - p[1] / 70) - 3.2 * sin(PI * Math.min(1, p[1] / 52)) : 0)];
+    zug(n, st, [
+      [0, 0, 0, 2, stahl, STAHL], [0.4, 3, 0.25, 2.4, stahl, STAHL], [4, 7.4, 0.5, 2.6, stahl, STAHL], [11, 10.6, 0.7, 2.8, stahl, STAHL, true], [11, 10.6, 0.75, 2.8, lack, LACK], [24, 12.2, 0.8, 3, lack, LACK], [38, 11.6, 0.9, 3, lack, LACK], [46, 7.4, 1.6, 2.6, lack, LACK], [52, 3.4, 2.6, 2.2, lack, LACK], [64, 2.9, 2.9, 2, lack, LACK, true],
+      [64, 4.6, 4.6, 2, messing, STAHL, true], [66, 5, 5, 2, messing, STAHL], [73, 5.2, 5.2, 2, messing, STAHL, true],
+      [73.4, 5.2, 5, 2, holz, HOLZ], [86, 6.4, 6, 2, holz, HOLZ], [104, 5.6, 5.3, 2, holz, HOLZ], [122, 6.6, 6.2, 2, holz, HOLZ], [130, 5, 4.8, 2, holz, HOLZ], [132, 0, 0, 2, holz, HOLZ]
+    ], 40, bogen);
+    return fertig(n, st);
+  }
+  // Suchstab: dünner Stahl, Spitze im Ursprung, Quergriff oben
+  function stab() {
+    const n = netz(), st = [], stahl = [0.7, 0.7, 0.69], holz = [0.5, 0.29, 0.14], messing = [0.74, 0.56, 0.3];
+    zug(n, st, [[0, 0, 0, 2, stahl, STAHL], [5, 1.1, 1.1, 2, stahl, STAHL], [7, 1.5, 1.5, 2, stahl, STAHL], [112, 1.5, 1.5, 2, stahl, STAHL, true], [112, 3, 3, 2, messing, STAHL, true], [122, 3.4, 3.4, 2, messing, STAHL, true], [122, 0, 0, 2, messing, STAHL]], 24);
+    zug(n, st, [[-24, 0, 0, 2, holz, HOLZ], [-23.4, 3, 3, 2, holz, HOLZ], [-20, 4.6, 4.6, 2, holz, HOLZ], [0, 5.2, 5.2, 2, holz, HOLZ], [20, 4.6, 4.6, 2, holz, HOLZ], [23.4, 3, 3, 2, holz, HOLZ], [24, 0, 0, 2, holz, HOLZ]], 28, (p) => [p[1], 124 - p[0], p[2]]);
+    return fertig(n, st);
+  }
+  // Handharke: fünf gebogene Zinken, Spitzen auf y = 0 entlang x, Stiel entlang +y
+  function harke() {
+    const n = netz(), st = [], stahl = [0.5, 0.5, 0.52], holz = [0.66, 0.44, 0.24], messing = [0.72, 0.54, 0.28];
+    for (let i = -2; i <= 2; i++) zug(n, st, [[0, 0, 0, 2, stahl, STAHL], [1.4, 0.7, 0.7, 2, stahl, STAHL], [7, 1.1, 1.1, 2, stahl, STAHL], [13, 1.2, 1.2, 2, stahl, STAHL], [19, 1.3, 1.3, 2, stahl, STAHL], [27, 1.3, 1.3, 2, stahl, STAHL]], 12, (p) => { const t = p[1] / 27; return [p[0] + i * 5 * (1 - 0.72 * t * t), p[1], p[2] - 6 * (1 - t) * (1 - t)]; });
+    zug(n, st, [[24, 0, 0, 3, stahl, STAHL], [24, 4.6, 1.8, 3, stahl, STAHL, true], [31, 4.2, 2.2, 3, stahl, STAHL], [36, 2, 2, 2, stahl, STAHL], [48, 2, 2, 2, stahl, STAHL, true], [48, 4.2, 4.2, 2, messing, STAHL, true], [55, 4.8, 4.8, 2, messing, STAHL, true], [55.4, 4.8, 4.6, 2, holz, HOLZ], [70, 6, 5.6, 2, holz, HOLZ], [92, 5.2, 4.9, 2, holz, HOLZ], [116, 6.2, 5.8, 2, holz, HOLZ], [122, 4.6, 4.4, 2, holz, HOLZ], [124, 0, 0, 2, holz, HOLZ]], 30);
+    return fertig(n, st);
+  }
+  // Kelle: spitzes, flaches Blatt für die Arbeit direkt an der Schale
+  function kelle() {
+    const n = netz(), st = [], stahl = [0.7, 0.7, 0.68], holz = [0.46, 0.25, 0.12], messing = [0.74, 0.56, 0.3];
+    zug(n, st, [[0, 0, 0, 2, stahl, STAHL], [0.4, 0.6, 0.15, 2, stahl, STAHL], [14, 5.6, 0.45, 3, stahl, STAHL], [24, 6.4, 0.6, 3, stahl, STAHL], [31, 4, 0.9, 2.6, stahl, STAHL], [36, 1.5, 1.4, 2, stahl, STAHL], [48, 1.5, 1.5, 2, stahl, STAHL, true], [48, 3.4, 3.4, 2, messing, STAHL, true], [54, 3.9, 3.9, 2, messing, STAHL, true], [54.4, 3.9, 3.8, 2, holz, HOLZ], [68, 5, 4.7, 2, holz, HOLZ], [90, 4.4, 4.2, 2, holz, HOLZ], [104, 5.2, 4.9, 2, holz, HOLZ], [109, 3.8, 3.6, 2, holz, HOLZ], [111, 0, 0, 2, holz, HOLZ]], 30);
+    return fertig(n, st);
+  }
   // Borstenspitze im Ursprung, Stiel entlang +y
   function pinsel() {
     const n = netz(), st = [], b1 = [0.78, 0.62, 0.4], b2 = [0.5, 0.34, 0.18], blech = [0.72, 0.62, 0.42], lack = [0.07, 0.2, 0.24];
@@ -99,6 +144,34 @@
       [38.2, 5, 4, 2, lack, LACK], [48, 5.4, 4.5, 2, lack, LACK], [62, 6, 5, 2, lack, LACK], [84, 4, 3.6, 2, lack, LACK], [112, 3, 2.8, 2, lack, LACK], [128, 3.6, 3.4, 2, lack, LACK], [132, 2.2, 2, 2, lack, LACK], [133, 0, 0, 2, lack, LACK]
     ], 44);
     return fertig(n, st);
+  }
+
+  // ---------- Schleifmaschine ----------
+  // Scheibe, Achse y, Oberseite in y = 0, Radius 40. weich = Polierscheibe aus Leder
+  function scheibe(weich) {
+    const n = netz(), st = [], messing = [0.78, 0.6, 0.34], f = weich ? [0.62, 0.44, 0.28] : [0.56, 0.57, 0.6], w = weich ? FILZ : STAHL;
+    zug(n, st, [
+      [-6, 0, 0, 2, messing, STAHL], [-6, 39, 39, 2, messing, STAHL, true], [-2.4, 40, 40, 2, messing, STAHL, true], [-2.4, 40.4, 40.4, 2, f, w], [-0.5, 40.4, 40.4, 2, f, w], [0, 39.8, 39.8, 2, f, w, true], [0, 30, 30, 2, f, w], [0, 20, 20, 2, f, w], [0, 10, 10, 2, f, w, true],
+      [0, 9, 9, 2, messing, STAHL, true], [1.6, 8.4, 8.4, 2, messing, STAHL, true], [1.6, 4.4, 4.4, 6, messing, STAHL, true], [4.4, 4.2, 4.2, 6, messing, STAHL, true], [4.4, 0, 0, 6, messing, STAHL]
+    ], 72);
+    for (let i = 0; i < n.pos.length / 3; i++) if (!weich && st[i] === STAHL && Math.hypot(n.pos[i * 3], n.pos[i * 3 + 2]) > 9.5) { const a = Math.atan2(n.pos[i * 3 + 2], n.pos[i * 3]), h = 0.9 + 0.14 * sign(sin(a * 9)); for (let k = 0; k < 3; k++) n.far[i * 3 + k] *= h; }
+    return fertig(n, st);
+  }
+  // Kittstock: hält den Stein von unten, Kelch in y = 0
+  function kitt() {
+    const n = netz(), st = [], messing = [0.78, 0.6, 0.34], stahl = [0.62, 0.62, 0.63], wachs = [0.2, 0.09, 0.06], holz = [0.34, 0.2, 0.11];
+    zug(n, st, [
+      [-46, 0, 0, 2, holz, HOLZ], [-46, 21, 21, 2, holz, HOLZ, true], [-43, 21.5, 21.5, 2, holz, HOLZ], [-40, 20, 20, 2, holz, HOLZ, true], [-40, 7, 7, 2, messing, STAHL, true], [-34, 6.4, 6.4, 2, messing, STAHL], [-32, 3.6, 3.6, 2, messing, STAHL, true],
+      [-32, 2.7, 2.7, 2, stahl, STAHL, true], [-9, 2.7, 2.7, 2, stahl, STAHL, true], [-9, 3.4, 3.4, 2, messing, STAHL], [-7, 3.8, 3.8, 2, messing, STAHL], [-2.4, 4.6, 4.6, 2, messing, STAHL, true], [-2.4, 4.5, 4.5, 2, wachs, GUMMI], [-0.8, 4, 4, 2, wachs, GUMMI], [0.6, 2.4, 2.4, 2, wachs, GUMMI], [0.9, 0, 0, 2, wachs, GUMMI]
+    ], 40);
+    return fertig(n, st);
+  }
+
+  // Samtkissen in der Vitrine, liegt auf y = 0
+  function kissen() {
+    const n = netz(), st = [], sg = (x, p) => sign(x) * Math.pow(Math.abs(x), p);
+    raster(n, 20, 44, (u, v) => { const a = u * PI, w = v * 2 * PI, r = Math.pow(Math.max(sin(a), 0), 0.5), kante = 1 - 0.1 * Math.pow(Math.abs(sin(2 * w)), 2); return [[17 * r * sg(cos(w), 0.62) * kante, 5.4 + 5.2 * sg(cos(a), 0.8) - 1.6 * Math.max(0, cos(a)) * (1 - r), 13 * r * sg(sin(w), 0.62) * kante], [0.2, 0.024, 0.05]]; }, true);
+    while (st.length < n.pos.length / 3) st.push(FILZ); return fertig(n, st);
   }
 
   // Kleiner Gipssplitter, kantig
@@ -146,11 +219,14 @@
     return m;
   }
 
+  D.formbau = { zug, fertig, BLANK };
   const lager = {};
   const einmal = (name, f) => () => lager[name] || (lager[name] = f());
   D.formen = {
-    meissel: einmal('meissel', meissel), hammer: einmal('hammer', hammer), pinsel: einmal('pinsel', pinsel),
+    meissel: einmal('meissel', meissel), hammer: einmal('hammer', hammer), pickel: einmal('pickel', pickel), pinsel: einmal('pinsel', pinsel),
+    schaufel: einmal('schaufel', schaufel), stab: einmal('stab', stab), harke: einmal('harke', harke), kelle: einmal('kelle', kelle),
     schaber: einmal('schaber', schaber), nadel: einmal('nadel', nadel), balg: einmal('balg', balg),
+    scheibe: einmal('scheibe', () => scheibe(false)), polierscheibe: einmal('polierscheibe', () => scheibe(true)), kitt: einmal('kitt', kitt), kissen: einmal('kissen', kissen),
     splitter: einmal('splitter', splitter), tisch: einmal('tisch', tisch),
     schrank: (s, z) => einmal('schrank' + s + z, () => schrank(s, z))(), MEISSEL_LANG: 86, FACH
   };

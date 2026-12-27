@@ -1,4 +1,4 @@
-/* Digle – Regeln ohne Anzeige: Formeln aus dem Konzept, Zufall, Inhalt der Blöcke.
+/* Digle – Regeln ohne Anzeige: Formeln aus dem Konzept, Zufall, Inhalt der Blöcke und Flöze.
    Längen in Millimetern, Volumen in Kubikzentimetern. Läuft auch in Node (tests/). */
 (function (D) {
   'use strict';
@@ -24,10 +24,20 @@
     sanft: {
       pinsel: { r: 8, fest: 0.05, locker: 2.6, staub: 14, nah: 2.4, rest: 0, eben: 0, ruhe: 0.35 },
       schaber: { r: 9, fest: 6, locker: 9, staub: 6, nah: 0, rest: 0.8, eben: 1, ruhe: 0.3 },
-      nadel: { r: 4, fest: 6, locker: 9, staub: 9, nah: 7, rest: 0, eben: 0, ruhe: 1 }
+      nadel: { r: 4, fest: 6, locker: 9, staub: 9, nah: 7, rest: 0, eben: 0, ruhe: 1 },
+      harke: { r: 10, fest: 8, locker: 11, staub: 12, nah: 0, rest: 0.8, eben: 1, ruhe: 0.25 },
+      kelle: { r: 5, fest: 8, locker: 11, staub: 11, nah: 7, rest: 0, eben: 0, ruhe: 0.6 }
     },
     balg: { r: 21 },
     ausholen: 0.85,           // Sekunden bis zur vollen Kraft
+    /* Am Berg. Härten je Schicht: Ein Schlag löst in hartem Gestein weniger. Fels leitet die Erschütterung besser als Gips. */
+    fels: { haerte: 1, beta: 0, leitung: 0.72, deck: 1.6, floez: 0.8, lehm: 0.4, lehmDicke: 2.6 },
+    // Die Spitzhacke reisst grosse Stücke heraus. Dafür schadet sie viel früher als der Meissel.
+    pickel: { eLeicht: 5, eVoll: 16, lLeicht: 10, lVoll: 30, mehrLeicht: 1.1, mehrVoll: 2.5, klinge: 0 },
+    // Am Strand. Trockener Sand liegt locker, nasser ist etwas fester. steil = Höhe je mm, ab der eine Wand nachrutscht
+    sand: { haerte: 1, beta: 0, leitung: 0.55, trocken: 0.7, nass: 1, steil: 2.1 },
+    schaufel: { eLeicht: 3.8, eVoll: 13.5, lLeicht: 10, lVoll: 29, mehrLeicht: 1.5, mehrVoll: 2.3, klinge: 7 },
+    reicheAder: 300,          // Gramm Erz, dann steckt in der nächsten Wand sicher ein neues Mineral
     kruste: 1.5,              // mm am Fund, die der Meissel stehen lässt
     bergenSicher: 0.75,       // ab diesem freien Anteil löst sich ein Fund schadlos
     bergenZug: 0.85,          // Sekunden ziehen
@@ -45,7 +55,30 @@
     turm:   { S: 6.2, R: 62, groesse: 36, hoehe: 12, hinweis: 'gewunden' },
     kauri:  { S: 8, R: 52, groesse: 27, hoehe: 12, hinweis: 'glatt' }
   };
-  const ARTLISTE = Object.keys(ARTEN);
+  const ARTLISTE = Object.keys(ARTEN);                 // die fünf aus dem Gipsblock
+  Object.assign(ARTEN, D.MEER);
+  const BUCHTEN = D.BUCHTEN, BUCHTLISTE = Object.keys(BUCHTEN), MUSCHELLISTE = [].concat(...BUCHTLISTE.map((k) => BUCHTEN[k].arten));
+
+  // Mineralien am Berg, gleiche Masse und Einheiten. Sie liegen flach im Flöz, hoehe zählt quer dazu.
+  const STEINE = {
+    malachit:     { S: 7, R: 55, groesse: 28, hoehe: 12 },
+    azurit:       { S: 6.2, R: 60, groesse: 25, hoehe: 18 },
+    kupfer:       { S: 9, R: 48, groesse: 29, hoehe: 11 },
+    tigerauge:    { S: 8.5, R: 50, groesse: 30, hoehe: 13 },
+    granat:       { S: 8, R: 52, groesse: 24, hoehe: 16 },
+    pyrit:        { S: 6.6, R: 58, groesse: 25, hoehe: 18 },
+    amethyst:     { S: 6.4, R: 60, groesse: 32, hoehe: 18 },
+    bergkristall: { S: 6, R: 62, groesse: 35, hoehe: 13 },
+    gold:         { S: 9.5, R: 46, groesse: 21, hoehe: 10, selten: 0.35 }
+  };
+  // Alle übrigen Steine, die Adern und die Muscheln vom Strand stehen in katalog.js
+  Object.assign(STEINE, D.KATALOG_ARTEN);
+  Object.assign(ARTEN, STEINE);
+  // Was in welcher Ader steckt. dichte in g/cm³ für die Erzwaage.
+  const FLOEZE = {}; for (const k in D.ADERN) FLOEZE[k] = { arten: D.ADERN[k].arten, dichte: D.ADERN[k].dichte };
+  const FLOEZLISTE = Object.keys(FLOEZE), STEINLISTE = [].concat(...FLOEZLISTE.map((k) => FLOEZE[k].arten));
+  const liste = (welt) => (welt === 'berg' ? STEINLISTE : MUSCHELLISTE);
+  const weltVon = (art) => (STEINE[art] ? 'berg' : 'tisch');
   const FARBEN = 3;                                    // Farbvarianten je Art
 
   // ---------- Zufall mit Startwert ----------
@@ -83,11 +116,12 @@
   function wert(B, Z, dok) { return B * Math.pow(Z, 1.5) * (1 + dok / 2); }
 
   // Bis zu diesem Ausholen hält jede Schale einen Schlag schadlos aus.
-  const schonKraft = Math.log(Math.min(...ARTLISTE.map((a) => ARTEN[a].S)) / WERTE.meissel.eLeicht) / Math.log(WERTE.meissel.eVoll / WERTE.meissel.eLeicht);
+  const grenzeVon = (w) => Math.log(Math.min(...Object.keys(ARTEN).map((a) => ARTEN[a].S)) / w.eLeicht) / Math.log(w.eVoll / w.eLeicht);
+  const schonKraft = grenzeVon(WERTE.meissel), schonKraftVon = (werkzeug) => (werkzeug === 'pickel' || werkzeug === 'schaufel' ? grenzeVon(WERTE[werkzeug]) : schonKraft);
 
   // Ausholen a von 0 (leichter Schlag) bis 1 (voller Schlag)
-  function schlagwerte(a) {
-    const m = WERTE.meissel, t = Math.min(1, Math.max(0, a));
+  function schlagwerte(a, werkzeug) {
+    const m = WERTE[werkzeug || 'meissel'], t = Math.min(1, Math.max(0, a));
     return {
       E: m.eLeicht * Math.pow(m.eVoll / m.eLeicht, t),
       lambda: m.lLeicht * Math.pow(m.lVoll / m.lLeicht, t),
@@ -107,6 +141,11 @@
     return true;
   }
 
+  // Zieht eine Art, seltene seltener
+  function ziehe(l, z) { let s = 0; for (const a of l) s += ARTEN[a].selten || 1; s *= z(); for (const a of l) { s -= ARTEN[a].selten || 1; if (s <= 0) return a; } return l[0]; }
+  // Muscheln vom Strand, die auch in den Gipsblock passen
+  const GAST = 0.2, GAESTE = MUSCHELLISTE.filter((a) => !ARTLISTE.includes(a) && ARTEN[a].hoehe <= 21);
+
   /* saat: beliebiger Text. opt.erster: fester Lehraufbau des allerersten Blocks.
      opt.fehlend: Arten, von denen eine garantiert vorkommen muss. */
   function inhalt(saat, opt) {
@@ -118,9 +157,10 @@
       const topf = ARTLISTE.slice(); arten = [];
       while (arten.length < 3) arten.push(topf.splice(Math.floor(z() * topf.length), 1)[0]);
     }
-    if (o.fehlend && o.fehlend.length && !arten.some((a) => o.fehlend.includes(a))) {
-      arten[Math.floor(z() * 3)] = wahl(o.fehlend);
-    }
+    // Ab und zu steckt ein Gast vom Strand im Gips. Eigener Zufall, damit die Lage der übrigen gleich bleibt.
+    const g = zufall('gast:' + saat); if (!o.erster) arten = arten.map((a) => (g() < GAST ? ziehe(GAESTE, g) : a));
+    const neu5 = (o.fehlend || []).filter((a) => ARTLISTE.includes(a) || GAESTE.includes(a));
+    if (neu5.length && !arten.some((a) => neu5.includes(a))) arten[Math.floor(z() * 3)] = wahl(neu5);
 
     const funde = [];
     const neu = (art, x, zz, tiefe) => ({
@@ -160,6 +200,67 @@
     return ARTEN[funde[Math.floor(zufall('hinweis:' + saat)() * funde.length)].art].hinweis;
   }
 
+  // ---------- Flöz ----------
+  /* Lage des Flözes in einer Wand: eine geneigte, leicht gewellte Schicht. Dieselbe Formel steht im Shader,
+     deshalb läuft das Band im Gelände nahtlos weiter. */
+  function floezLage(saat, typ) {
+    const z = zufall('floez:' + saat), neig = 0.17 + z() * 0.09, w = (z() < 0.5 ? 0 : Math.PI) + (z() - 0.5) * 1.3, mitte = 18 + z() * 2;
+    const n = [Math.sin(neig) * Math.cos(w), Math.cos(neig), Math.sin(neig) * Math.sin(w)];
+    return { typ, hang: D.berg.variante(saat), n, o: n[1] * mitte, a: z() * 6.283, b: z() * 6.283, halb: 7 + z() * 1.2 };
+  }
+  // Abstand von der Mittelfläche, quer zur Schicht. Unter halb liegt ein Punkt im Flöz.
+  const floezAbstand = (l, x, y, z) => l.n[0] * x + l.n[1] * y + l.n[2] * z - l.o + 1.5 * Math.sin(x / 17 + l.a) + 1.2 * Math.sin(z / 13 + l.b);
+  const floezHoehe = (l, x, z) => (l.o - l.n[0] * x - l.n[2] * z - 1.5 * Math.sin(x / 17 + l.a) - 1.2 * Math.sin(z / 13 + l.b)) / l.n[1];
+
+  /* Drei Mineralien, flach im Flöz. opt.fehlend: Arten, von denen eine sicher vorkommt (reiche Ader). */
+  function wandInhalt(saat, typ, opt) {
+    const o = opt || {}, z = zufall('wand:' + saat), l = floezLage(saat, typ), arten = FLOEZE[typ].arten;
+    const zieh = () => ziehe(arten, z), wahl = [zieh(), zieh(), zieh()], neu = (o.fehlend || []).filter((a) => arten.includes(a));
+    if (neu.length && !wahl.some((a) => neu.includes(a))) wahl[Math.floor(z() * 3)] = neu[Math.floor(z() * neu.length)];
+    // Rundum muss Fels darüber liegen, sonst schaut der Fund schon aus der Wand: höchste erlaubte Mitte an dieser Stelle
+    const H = D.berg.hang(l.hang).rasterHoehen(), decke = (x, q) => H[Math.round(x + BLOCK.nx / 2 + 0.5) + (BLOCK.nx + 2) * Math.round(q + BLOCK.nz / 2 + 0.5)];
+    const hoechstens = (x, q, r, h, rand) => { let m = decke(x, q) - h; for (let k = 0; k < 16; k++) { const w = k * Math.PI / 4, e = k < 8 ? r + 2.5 : r * 0.55; m = Math.min(m, decke(x + Math.cos(w) * e, q + Math.sin(w) * e) - (k < 8 ? 0 : h * 0.8)); } return m - rand; };
+    let funde = [];
+    for (let luft = 6; funde.length < 3 && luft > -20; luft -= 0.12) {
+      funde = []; const rand = Math.max(1, Math.min(3.6, 3.4 + luft * 0.3));
+      for (const art of wahl) {
+        const r = ARTEN[art].groesse / 2, h = ARTEN[art].hoehe / 2;
+        for (let v = 0; v < 160; v++) {
+          const x = (z() * 2 - 1) * (BLOCK.nx / 2 - 11 - r), zz = (z() * 2 - 1) * (BLOCK.nz / 2 - 11 - r), mitte = floezHoehe(l, x, zz), y = Math.min(mitte, hoechstens(x, zz, r, h, rand));
+          if (y < h + 4 || y < mitte - 5 || !funde.every((f) => Math.hypot(f.x - x, f.y - y, f.z - zz) > r + ARTEN[f.art].groesse / 2 + luft)) continue;
+          // Grundfläche in die Schicht legen: Ry(d)·Rx(a)·Rz(b) dreht die Hochachse auf die Flözrichtung
+          const d = z() * Math.PI * 2, nx = Math.cos(d) * l.n[0] - Math.sin(d) * l.n[2], nz = Math.sin(d) * l.n[0] + Math.cos(d) * l.n[2];
+          funde.push({ art, farbe: Math.floor(z() * FARBEN), x, y, z: zz, tiefe: BLOCK.ny - y - h, drehung: d, neigungX: Math.atan2(nz, l.n[1]) + (z() - 0.5) * 0.16, neigungZ: -Math.asin(nx) + (z() - 0.5) * 0.16 });
+          break;
+        }
+      }
+    }
+    return funde.map((f, i) => Object.assign({ nr: i }, f));
+  }
+
+  // ---------- Bucht ----------
+  /* Drei Muscheln im Sand, ganz bedeckt und flach gelegen. opt.fehlend wie oben. */
+  function buchtInhalt(saat, bucht, opt) {
+    const o = opt || {}, z = zufall('bucht:' + saat), arten = BUCHTEN[bucht].arten, H = D.strand.kueste(bucht, D.strand.variante(saat)).rasterHoehen();
+    const wahl = [ziehe(arten, z), ziehe(arten, z), ziehe(arten, z)], neu = (o.fehlend || []).filter((a) => arten.includes(a));
+    if (neu.length && !wahl.some((a) => neu.includes(a))) wahl[Math.floor(z() * 3)] = neu[Math.floor(z() * neu.length)];
+    const hoch = (x, q) => H[Math.round(x + BLOCK.nx / 2 + 0.5) + (BLOCK.nx + 2) * Math.round(q + BLOCK.nz / 2 + 0.5)];
+    let funde = [];
+    for (let luft = 9; funde.length < 3 && luft > -20; luft -= 0.25) {
+      funde = []; const not = Math.min(1, (9 - luft) / 12), deck = 2.2 - not, unten = 3.6 - 0.8 * not;      // wird es eng, darf es knapper werden
+      for (const art of wahl) {
+        const a = ARTEN[art], r = a.groesse / 2;
+        for (let v = 0; v < 160; v++) {
+          const x = (z() * 2 - 1) * (BLOCK.nx / 2 - 9.5 - r), q = (z() * 2 - 1) * (BLOCK.nz / 2 - 9.5 - r), kipp = Math.min(0.3, 4 / r), nX = (z() * 2 - 1) * kipp, nZ = (z() * 2 - 1) * kipp, h = a.hoehe / 2 + r * 0.55 * Math.max(Math.abs(nX), Math.abs(nZ));
+          let decke = hoch(x, q); for (let k = 0; k < 12; k++) { const w = k * Math.PI / 6; decke = Math.min(decke, hoch(x + Math.cos(w) * r, q + Math.sin(w) * r)); }
+          const platz = decke - deck - 2 * h - unten; if (platz < 0 || !funde.every((f) => Math.hypot(f.x - x, f.z - q) > r + ARTEN[f.art].groesse / 2 + luft)) continue;
+          const y = decke - deck - h - z() * platz; funde.push({ art, farbe: Math.floor(z() * FARBEN), x, y, z: q, tiefe: BLOCK.ny - y - h, drehung: z() * Math.PI * 2, neigungX: nX, neigungZ: nZ }); break;
+        }
+      }
+    }
+    return funde.map((f, i) => Object.assign({ nr: i }, f));
+  }
+
   // ---------- Tagesblock ----------
   const TAG_EINS = Date.UTC(2026, 11, 27);
   const zwei = (n) => String(n).padStart(2, '0');
@@ -181,15 +282,16 @@
   }
 
   // ---------- Nachweis für Stufe 2 ----------
-  function nachweis(funde) {
-    const arten = new Set(funde.map((f) => f.art));
+  // verkauft: { art: Anzahl }, diese Arten gelten weiter als entdeckt
+  function nachweis(alle, welt, verkauft) {
+    const l = liste(welt), funde = alle.filter((f) => l.includes(f.art)), arten = new Set(funde.map((f) => f.art).concat(Object.keys(verkauft || {}).filter((a) => l.includes(a))));
     const beste = funde.reduce((m, f) => Math.max(m, f.z), 0);
-    return { arten: arten.size, von: ARTLISTE.length, beste, erreicht: arten.size === ARTLISTE.length && beste >= 0.9 };
+    return { arten: arten.size, von: l.length, beste, erreicht: arten.size === l.length && beste >= 0.9 };
   }
 
   Object.assign(D, {
-    BLOCK, WERTE, ARTEN, ARTLISTE, FARBEN,
-    streuwert, zufall, volumen, schaden, sichererAbstand, wert, schlagwerte, schonKraft,
-    inhalt, hinweis, tag, tagNummer, serie, nachweis
+    BLOCK, WERTE, ARTEN, ARTLISTE, MUSCHELLISTE, BUCHTLISTE, STEINLISTE, FLOEZE, FLOEZLISTE, FARBEN, liste, weltVon, buchtInhalt, GAESTE,
+    streuwert, zufall, volumen, schaden, sichererAbstand, wert, schlagwerte, schonKraft, schonKraftVon,
+    inhalt, hinweis, floezLage, floezAbstand, floezHoehe, wandInhalt, tag, tagNummer, serie, nachweis
   });
 })(globalThis.Digle = globalThis.Digle || {});

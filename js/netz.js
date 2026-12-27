@@ -6,7 +6,7 @@
 
   function NetzModul() {
     const K = 32, S = K + 4;                 // Würfelkante und Ausschnitt mit Rand
-    const dS = new Uint8Array(S * S * S), mS = new Uint8Array(S * S * S), fS = new Uint8Array(S * S * S);
+    const dS = new Uint8Array(S * S * S), mS = new Uint8Array(S * S * S), fS = new Uint8Array(S * S * S), hS = new Uint8Array(S * S * S);
     const nummer = new Int32Array(S * S * S);
     let f32 = new Float32Array(5 * 4096), u8 = new Uint8Array(f32.buffer), i8 = new Int8Array(f32.buffer);
     let ind = new Uint32Array(6 * 4096);
@@ -20,9 +20,9 @@
       f32 = g; u8 = new Uint8Array(f32.buffer); i8 = new Int8Array(f32.buffer);
     }
 
-    /* v: { dichte, mat, fern, nx, ny, nz }. boden = unter y 0 gilt als fest.
+    /* v: { dichte, mat, fern, haut?, nx, ny, nz }. boden = unter y 0 gilt als fest.
        Ergebnis: verschachtelte Punkte zu 20 Byte (3 float Ort, 4 int8 Normale,
-       4 uint8: Fundabstand, Staub, Lockerheit, frei) und Dreiecke. */
+       4 uint8: Fundabstand, Staub, Lockerheit, verwitterte Haut) und Dreiecke. */
     function bilde(v, cx, cy, cz, boden) {
       const ox = cx * K - 3, oy = cy * K - 3, oz = cz * K - 3, { nx, ny, nz } = v;
       let voll = 0;
@@ -32,9 +32,9 @@
         const basis = nx * ((unten ? 0 : y) + ny * z);
         for (let i = 0; i < S; i++, q++) {
           const x = ox + i;
-          if (zu || x < 0 || x >= nx || (unten && !boden)) { dS[q] = 0; mS[q] = 0; fS[q] = 255; continue; }
+          if (zu || x < 0 || x >= nx || (unten && !boden)) { dS[q] = 0; mS[q] = 0; fS[q] = 255; hS[q] = 0; continue; }
           const p = basis + x;
-          dS[q] = v.dichte[p]; mS[q] = v.mat[p]; fS[q] = v.fern[p];
+          dS[q] = v.dichte[p]; mS[q] = v.mat[p]; fS[q] = v.fern[p]; hS[q] = v.haut ? v.haut[p] : 0;
           if (dS[q] >= 128) voll++;
         }
       }
@@ -59,7 +59,7 @@
           n++;
         }
         px /= n; py /= n; pz /= n;
-        let gx = 0, gy = 0, gz = 0, fern = 0, staub = 0, locker = 0, fest = 0;
+        let gx = 0, gy = 0, gz = 0, fern = 0, staub = 0, locker = 0, fest = 0, haut = 0;
         for (let e = 0; e < 8; e++) {
           w[e] = ((e & 1) ? px : 1 - px) * (((e >> 1) & 1) ? py : 1 - py) * ((e >> 2) ? pz : 1 - pz);
           const r = q + ECKE[e];
@@ -67,14 +67,14 @@
           gy += w[e] * (dS[r + SY] - dS[r - SY]);
           gz += w[e] * (dS[r + SZ] - dS[r - SZ]);
           fern += w[e] * fS[r];
-          if ((maske >> e) & 1) { fest++; if (mS[r] === 255) staub++; else locker += mS[r]; }
+          if ((maske >> e) & 1) { fest++; haut += hS[r]; if (mS[r] === 255) staub++; else locker += mS[r]; }
         }
         const l = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1;
         platzV(nv);
         const o = nv * 5, b = nv * 20;
         f32[o] = ox + i + px + 0.5 - nx / 2; f32[o + 1] = oy + j + py + 0.5; f32[o + 2] = oz + k + pz + 0.5 - nz / 2;
         i8[b + 12] = -gx / l * 127; i8[b + 13] = -gy / l * 127; i8[b + 14] = -gz / l * 127; i8[b + 15] = 0;
-        u8[b + 16] = fern; u8[b + 17] = staub / fest * 255; u8[b + 18] = locker / fest; u8[b + 19] = 0;
+        u8[b + 16] = fern; u8[b + 17] = staub / fest * 255; u8[b + 18] = locker / fest; u8[b + 19] = haut / fest;
         nummer[q] = nv++;
       }
 
@@ -135,8 +135,8 @@
         this.w = new Worker(this.url);
         this.w.onmessage = (e) => { this.offen--; this.fertig(e.data.netze); this.weiter(); };
         this.w.onerror = () => { this.ende(); this.offen = 0; this.alles(); };
-        const { dichte, mat, fern, nx, ny, nz } = block;
-        this.w.postMessage({ start: { dichte, mat, fern, nx, ny, nz } });
+        const { dichte, mat, fern, haut, nx, ny, nz } = block;
+        this.w.postMessage({ start: { dichte, mat, fern, haut, nx, ny, nz } });
       } catch (err) { this.w = null; }
     }
     alles() { const b = this.block; this.kasten([0, 0, 0, b.nx - 1, b.ny - 1, b.nz - 1]); }

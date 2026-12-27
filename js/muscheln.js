@@ -1,4 +1,4 @@
-/* Digle – die fünf Muschelarten als gerechnete 3D-Modelle.
+/* Digle – die ersten fünf Muschelarten als gerechnete 3D-Modelle. Dreissig weitere stehen in meer.js.
    Jedes Modell liefert: Netz zum Zeichnen, geschlossene Hülle fürs Volumen,
    Messpunkte auf der Oberfläche und Randpunkte, an denen zuerst etwas abbricht. */
 (function (D) {
@@ -24,10 +24,10 @@
   }
 
   // ---------- Netzbau ----------
-  function netz() { return { pos: [], far: [], idx: [], teil: [], teile: 0 }; }
+  function netz() { return { pos: [], far: [], alpha: [], idx: [], teil: [], teile: 0 }; }
   function punkt(n, p, c) {
     n.pos.push(p[0], p[1], p[2]);
-    n.far.push(c[0], c[1], c[2]);
+    n.far.push(c[0], c[1], c[2]); n.alpha.push(c[3] === undefined ? 1 : c[3]);
     n.teil.push(n.teile);
     return n.pos.length / 3 - 1;
   }
@@ -109,7 +109,7 @@
     for (let i = 0; i < ring.length - 1; i++) huelle.idx.push(ring[i + 1], ring[i], m);
     const rand = [];
     for (let i = 0; i < nu; i += 3) rand.push(lies(n.pos, g[i][nv]));
-    return { n, huelle, rand, g };
+    return { n, huelle, rand, g, gi };
   }
 
   // ---------- 1 Kammmuschel ----------
@@ -296,11 +296,11 @@
 
   // ---------- Fertigstellen: auf Mass bringen, Normalen, Messpunkte ----------
   // Grundlage: wie das Stück von sich aus liegt (Drehung um x, dann um z)
-  const LAGE = { kamm: [0, 0], herz: [0, 0], turban: [-0.95, 0.15], turm: [PI / 2, 0], kauri: [0, 0] };
+  const LAGE = D.LAGE = { kamm: [0, 0], herz: [0, 0], turban: [-0.95, 0.15], turm: [PI / 2, 0], kauri: [0, 0] };
 
   function fertig(roh, art) {
     const groesse = D.ARTEN[art].groesse;
-    const [rx, rz] = LAGE[art], cx = cos(rx), sx = sin(rx), cz = cos(rz), sz = sin(rz);
+    const [rx, rz] = LAGE[art] || [0, 0], cx = cos(rx), sx = sin(rx), cz = cos(rz), sz = sin(rz);
     const dreh = (a) => {
       for (let i = 0; i < a.length; i += 3) {
         const y = a[i + 1] * cx - a[i + 2] * sx, z = a[i + 1] * sx + a[i + 2] * cx, x = a[i];
@@ -318,10 +318,12 @@
     const far = new Uint8Array(pos.length / 3 * 4);
     for (let i = 0; i < pos.length / 3; i++) {
       for (let a = 0; a < 3; a++) far[i * 4 + a] = klemm(Math.round(roh.n.far[i * 3 + a] * 255), 0, 255);
-      far[i * 4 + 3] = 255;
+      far[i * 4 + 3] = klemm(Math.round(roh.n.alpha[i] * 255), 0, 255);
     }
+    // Ebenen des Hauptkristalls in Millimetern, für den Blick durch den Stein
+    const ebenen = roh.ebenen && new Float32Array([].concat(...roh.ebenen.map((e) => [e[0], e[1], e[2], (e[3] - e[0] * (lo[0] + hi[0]) / 2 - e[1] * (lo[1] + hi[1]) / 2 - e[2] * (lo[2] + hi[2]) / 2) * s])));
     return {
-      art, pos, nor: new Float32Array(nor), far, idx: new Uint32Array(roh.n.idx), huelle, rand: mass(rand),
+      art, ebenen, pos, nor: new Float32Array(nor), far, idx: new Uint32Array(roh.n.idx), huelle, rand: mass(rand),
       mess: messpunkte(huelle, 700), halb: [(hi[0] - lo[0]) * s / 2, (hi[1] - lo[1]) * s / 2, (hi[2] - lo[2]) * s / 2]
     };
   }
@@ -350,8 +352,8 @@
     return aus;
   }
 
-  D.netzbau = { netz, punkt, raster, normalen, rausch };
-  const BAU = { kamm, herz, turban, turm, kauri }, lager = {};
+  D.netzbau = { netz, punkt, raster, normalen, rausch, klappe };
+  const BAU = D.BAU = { kamm, herz, turban, turm, kauri }, lager = {};   // steine.js trägt die Mineralien nach
   D.muschel = function (art, farbe) {
     const k = art + farbe;
     return lager[k] || (lager[k] = fertig(BAU[art](farbe), art));

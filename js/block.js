@@ -1,4 +1,4 @@
-/* Digle – der Block als Zellraster: Abtrag, Erschütterung, Staub, lose Stücke, Funde.
+/* Digle – Gipsblock und Felskopf als Zellraster: Abtrag, Erschütterung, Staub, lose Stücke, Funde.
    1 Zelle = 1 mm. Je Zelle 2 Byte: dichte (0–255, Oberfläche bei 128) und
    mat (0 fest … 200 gelockert, 255 loser Staub). Ohne Anzeige, läuft in Node. */
 (function (D) {
@@ -124,8 +124,8 @@
   }
 
   class Block {
-    /* alt: gespeicherter Stand { dichte, mat, funde } */
-    constructor(saat, funde, alt) {
+    /* alt: gespeicherter Stand { dichte, mat, funde }. floez: Name des Flözes, dann ist es Fels statt Gips. kueste: Strandstück aus D.strand, dann ist es Sand. */
+    constructor(saat, funde, alt, floez, kueste) {
       this.saat = saat; this.nx = nx; this.ny = ny; this.nz = nz;
       this.dichte = new Uint8Array(N); this.mat = new Uint8Array(N);
       this.fern = new Uint8Array(N).fill(255);         // Abstand zum nächsten Fund in 1/8 mm
@@ -133,8 +133,12 @@
       this.z = D.zufall('schlag:' + saat);
       this.rausch = rauschfeld('bruch:' + saat);
       this.bruch = new Int8Array(N);
-      this.grundform();
+      this.sand = !!kueste; const land = floez || kueste; this.stoff = floez ? WERTE.fels : kueste ? WERTE.sand : WERTE.gips; this.floez = floez ? D.floezLage(saat, floez) : null;
+      this.hart = land ? new Uint8Array(N) : null;     // Härte je Zelle in Hundertsteln, im Fels und im Sand. 255 = fester Rand
+      this.haut = land ? new Uint8Array(N) : undefined;    // verwitterte Aussenseite, beim Sand die trockene Schicht
+      if (floez) this.grundformFels(); else if (kueste) this.grundformSand(kueste); else this.grundform();
       this.funde = funde.map((f) => this.setzeFund(f));
+      if (floez) this.fuelleKluft();
       if (alt) {
         this.dichte.set(alt.dichte); this.mat.set(alt.mat);
         this.funde.forEach((f, i) => {
@@ -163,6 +167,93 @@
       }
     }
 
+    /* Ein Stück Hang: Die Höhe kommt aus derselben Formel wie das Gelände ringsum. Innen kommen Bänke parallel zum Flöz dazu,
+       und das weichere Flöz ist aussen ausgewittert. Der Rand hängt im Berg fest, er lässt sich nicht lösen. */
+    grundformFels() {
+      const R = this.rausch, l = this.floez, w = WERTE.fels, h = D.berg.hang(l.hang).rasterHoehen(), b = nx + 2, RAND = 5;
+      for (let z = 0; z < nz; z++) for (let x = 0; x < nx; x++) {
+        const k = x + 1 + b * (z + 1), hier = h[k], steil = 1 / Math.sqrt(1 + ((h[k + 1] - h[k - 1]) / 2) ** 2 + ((h[k + b] - h[k - b]) / 2) ** 2);
+        const px = x + 0.5 - nx / 2, pz = z + 0.5 - nz / 2, saum = Math.min(x, nx - 1 - x, z, nz - 1 - z), frei = klemm((saum - 3) / 7, 0, 1);
+        for (let y = 0; y < ny; y++) {
+          const i = id(x, y, z), py = y + 0.5, s = D.floezAbstand(l, px, py, pz), im = l.halb - Math.abs(s);
+          let d = (py - hier) * steil;
+          if (d > -9 && d < 9) d += frei * (1.5 * R(px / 13, py / 11, pz / 13) + 0.7 * R(px / 5, py / 4 + 7, pz / 5) + 1.1 * R(s / 2.9 + 30, 7.7, 1.3) + (im > 0 ? 1.3 * Math.min(1, im / 2) : 0));
+          this.dichte[i] = klemm(Math.round(FEST - d * 127), 0, 255);
+          this.haut[i] = klemm(Math.round((d + 2.2) * 190), 0, 255);
+          this.hart[i] = saum < RAND ? 255 : 100 * (im > 0 ? w.floez : w.deck);
+          // Bruch folgt den Bänken, dadurch brechen Platten und Stufen heraus
+          this.bruch[i] = klemm(62 * R(px / 6.3 + 40, py / 5.1, pz / 6.3) + 34 * R(px / 2.3, py / 2.1 + 9, pz / 2.3) + 50 * R(s / 2.1, px / 24 + 3, pz / 24), -127, 127);
+        }
+      }
+    }
+    /* Ein Stück Strand: oben trocken und locker, darunter feucht und fester. Der Rand bleibt stehen wie am Berg. */
+    grundformSand(k) {
+      const R = this.rausch, h = k.rasterHoehen(), b = nx + 2, w = WERTE.sand; this.wand = new Uint8Array(N);     // glatter Verlauf der Lochwand, sonst sähe man die Zellen
+      for (let z = 0; z < nz; z++) for (let x = 0; x < nx; x++) {
+        const q = x + 1 + b * (z + 1), hier = h[q], steil = 1 / Math.sqrt(1 + ((h[q + 1] - h[q - 1]) / 2) ** 2 + ((h[q + b] - h[q - b]) / 2) ** 2);
+        const px = x + 0.5 - nx / 2, pz = z + 0.5 - nz / 2, saum = Math.min(x, nx - 1 - x, z, nz - 1 - z);
+        for (let y = 0; y < ny; y++) {
+          const i = id(x, y, z), py = y + 0.5, d = (py - hier) * steil, r = R(px / 9, py / 9, pz / 9);
+          this.dichte[i] = klemm(Math.round(FEST - d * 127), 0, 255); this.haut[i] = klemm(Math.round((d + 6.2 + 2 * r) * 62), 0, 255);
+          // Der feste Rand läuft nach unten schräg und unregelmässig herein, damit nie eine glatte Wand stehen bleibt
+          const seite = Math.min(7.6, 4.5 + 3.4 * R(px / 8 + 9, py / 12, pz / 8 + 3) + 0.24 * Math.max(0, hier - py)) - saum, unten = 1.1 + 0.9 * R(px / 11, 6.5, pz / 11) - py, s = Math.max(seite, unten), voll = this.dichte[i];
+          this.hart[i] = s > 0 ? 255 : 100 * (d > -5 + 2 * r ? w.trocken : w.nass); this.wand[i] = Math.min(voll, klemm(Math.round(FEST + s * 127), 0, 255)); if (s > 0) this.dichte[i] = this.wand[i];
+          this.bruch[i] = klemm(46 * R(px / 7 + 40, py / 7, pz / 7) + 26 * R(px / 2.6, py / 2.6 + 9, pz / 2.6), -127, 127);
+        }
+      }
+    }
+    /* Sand steht nicht senkrecht: Zu steile Stellen im Bereich k rutschen nach. Funde schieben nicht mit und werden nicht verschüttet. */
+    rutsche(k) {
+      if (!this.sand || !k) return null;
+      const x0 = Math.max(4, k[0] - 5), x1 = Math.min(nx - 5, k[3] + 5), z0 = Math.max(4, k[2] - 5), z1 = Math.min(nz - 5, k[5] + 5), b = x1 - x0 + 1, t = z1 - z0 + 1; if (b < 2 || t < 2) return null;
+      const c = new Float32Array(b * t), fund = new Uint8Array(b * t), STEIL = WERTE.sand.steil;
+      for (let z = z0; z <= z1; z++) for (let y = 0; y < ny; y++) for (let x = x0; x <= x1; x++) { const i = id(x, y, z); if (this.dichte[i] < this.wand[i]) this.dichte[i] = this.wand[i]; }
+      for (let z = 0; z < t; z++) for (let x = 0; x < b; x++) {
+        let y = ny - 1; for (; y >= 0; y--) { const i = id(x + x0, y, z + z0); if (this.dichte[i] >= FEST || this.fundzelle[i]) break; }
+        const q = x + b * z; if (y < 0) { c[q] = 0; continue; }
+        const i = id(x + x0, y, z + z0), oben = y < ny - 1 ? this.dichte[i + nx] : 0, d = this.dichte[i]; if (this.fundzelle[i] || this.hart[i] === 255 || (y < ny - 1 && this.fern[i] < 12)) fund[q] = 1;
+        c[q] = this.fundzelle[i] ? y + 1 : y + 0.5 + (d - FEST) / Math.max(1, d - oben);
+      }
+      const alt = c.slice(); let bewegt = false;
+      for (let lauf = 0; lauf < 22; lauf++) {
+        let etwas = false;
+        for (let z = 0; z < t; z++) for (let x = 0; x < b; x++) for (const [dx, dz] of [[1, 0], [0, 1]]) {
+          if (x + dx >= b || z + dz >= t) continue; let p = x + b * z, q = p + dx + b * dz; if (c[p] < c[q]) { const s = p; p = q; q = s; }
+          const zuviel = c[p] - c[q] - STEIL; if (zuviel <= 0.05 || fund[p]) continue;
+          c[p] -= zuviel * 0.42; if (!fund[q]) c[q] += zuviel * 0.2; etwas = bewegt = true;
+        }
+        if (!etwas) break;
+      }
+      if (!bewegt) return null;
+      let lo = ny, hi = 0;
+      for (let z = 0; z < t; z++) for (let x = 0; x < b; x++) {
+        const q = x + b * z, d = c[q] - alt[q]; if (Math.abs(d) < 0.03) continue;
+        const u = Math.max(0, Math.floor(Math.min(c[q], alt[q])) - 1), o = Math.min(ny - 1, Math.ceil(Math.max(c[q], alt[q])) + 1); lo = Math.min(lo, u); hi = Math.max(hi, o);
+        for (let y = u; y <= o; y++) {
+          const i = id(x + x0, y, z + z0); if (this.fundzelle[i] || this.hart[i] === 255) continue; const soll = klemm(Math.round(FEST - (y + 0.5 - c[q]) * 127), this.wand[i], 255), ist = this.dichte[i];
+          if (d < 0 ? soll < ist : soll > ist) { this.dichte[i] = soll; if (!soll) this.mat[i] = 0; else if (d > 0) this.mat[i] = STAUB; }
+        }
+      }
+      return hi < lo ? null : [x0, lo, z0, x1, hi, z1];
+    }
+    // Weicher Kluftlehm um die Mineralien. Danach steht fest, wie viel Erz im Flöz steckt.
+    fuelleKluft() {
+      this.loesen();                                   // was schon lose an der Aussenseite sitzt
+      const w = WERTE.fels, liste = [], floezHart = Math.round(100 * w.floez); let voll = 0;
+      for (let i = 0; i < N; i++) {
+        if (!this.dichte[i] || this.hart[i] === 255) continue;
+        if (this.fern[i] / 8 < w.lehmDicke) { this.hart[i] = 100 * w.lehm; this.mat[i] = 50; }
+        if (this.hart[i] === floezHart && !this.fundzelle[i]) { liste.push(i); voll += this.dichte[i]; }
+      }
+      this.erzZellen = Uint32Array.from(liste); this.erzVoll = voll;
+    }
+    // Abgebautes Erz in Gramm und als Anteil des ganzen Flözes
+    erz() {
+      const l = this.erzZellen; if (!l) return { gramm: 0, anteil: 0 };
+      let da = 0; for (let k = 0; k < l.length; k++) if (this.mat[l[k]] !== STAUB) da += this.dichte[l[k]];
+      const weg = this.erzVoll - da; return { gramm: weg / 255000 * D.FLOEZE[this.floez.typ].dichte, anteil: weg / this.erzVoll };
+    }
+
     setzeFund(f) {
       const m0 = D.muschel(f.art, f.farbe), R = drehmatrix(f), h = m0.huelle, a = ARTEN[f.art];
       let lo = 1e9, hi = -1e9;
@@ -172,7 +263,7 @@
         pos[i] = p[0]; pos[i + 1] = p[1]; pos[i + 2] = p[2];
         lo = Math.min(lo, p[1]); hi = Math.max(hi, p[1]);
       }
-      const ort = [f.x, Math.max(3 - lo, ny - 0.8 - f.tiefe - hi), f.z];
+      const ort = [f.x, Math.max(3 - lo, f.y === undefined ? ny - 0.8 - f.tiefe - hi : f.y - (lo + hi) / 2), f.z];
       for (let i = 0; i < pos.length; i++) pos[i] += ort[i % 3];
 
       const maske = new Uint8Array(N); fuelle(pos, h.idx, maske);
@@ -288,9 +379,9 @@
     /* p Spitze, n Oberfläche nach aussen, r Schlagrichtung ins Material, kraft 0–1,
        schneide = Richtung der Klinge quer zu r (ohne sie wirkt der Schlag punktförmig).
        Löst genau V = k·E/H mal Zuschlag, erschüttert die Funde und wirbelt Staub auf. */
-    schlag(p, n, r, kraft, schneide) {
-      const { E, lambda, mehr } = D.schlagwerte(kraft), L = lambda * WERTE.gips.leitung, halb = schneide ? WERTE.meissel.klinge : 0, s = schneide || [0, 0, 0];
-      const V = D.volumen(E, WERTE.gips, 0) * 1000 * mehr, weite = Math.min(24, Math.ceil(1.15 * Math.cbrt(V) + 4 + halb * 0.6));
+    schlag(p, n, r, kraft, schneide, werkzeug) {
+      const { E, lambda, mehr } = D.schlagwerte(kraft, werkzeug), L = lambda * this.stoff.leitung, halb = schneide ? WERTE[werkzeug || 'meissel'].klinge : 0, s = schneide || [0, 0, 0], hart = this.hart;
+      const V = D.volumen(E, this.stoff, 0) * 1000 * mehr, weite = Math.min(24, Math.ceil(1.15 * Math.cbrt(V) + 4 + halb * 0.6));
       const X = Math.floor(p[0] + nx / 2), Y = Math.floor(p[1]), Z = Math.floor(p[2] + nz / 2);
       const x0 = Math.max(0, X - weite), x1 = Math.min(nx - 1, X + weite), y0 = Math.max(0, Y - weite), y1 = Math.min(ny - 1, Y + weite), z0 = Math.max(0, Z - weite), z1 = Math.min(nz - 1, Z + weite);
       const kosten = this.kosten || (this.kosten = new Float32Array(49 * 49 * 49));
@@ -298,7 +389,7 @@
       let q = 0;
       for (let z = z0; z <= z1; z++) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++, q++) {
         const i = id(x, y, z), d = this.dichte[i];
-        if (!d) { kosten[q] = 99; continue; }
+        if (!d || (hart && hart[i] === 255)) { kosten[q] = 99; continue; }
         const vx = x + 0.5 - nx / 2 - p[0], vy = y + 0.5 - p[1], vz = z + 0.5 - nz / 2 - p[2];
         const laengs = vx * r[0] + vy * r[1] + vz * r[2], breit = vx * s[0] + vy * s[1] + vz * s[2], ueber = Math.max(0, Math.abs(breit) - halb);
         const quer = Math.sqrt(Math.max(0, vx * vx + vy * vy + vz * vz - laengs * laengs - breit * breit) + ueber * ueber);
@@ -310,25 +401,25 @@
         if (nah < K) c += (K - nah) * 9;               // Kruste am Fund bleibt für den Pinsel
         if (this.mat[i] === STAUB) c *= 0.6; else if (this.mat[i]) c *= 1 - 0.2 * this.mat[i] / LOCKER;
         kosten[q] = c;
-        topf[Math.min(FAECHER - 1, Math.floor(c * jeMm))] += d / 255;
+        topf[Math.min(FAECHER - 1, Math.floor(c * jeMm))] += hart ? d / 255 * hart[i] / 100 : d / 255;
       }
       let summe = 0, f = 0;
       while (f < FAECHER - 1 && summe + topf[f] < V) summe += topf[f++];
       const grenze = Math.min((f + (topf[f] ? (V - summe) / topf[f] : 0)) / jeMm, weite * 0.8);
 
-      let weg = 0; q = 0;
+      let weg = 0, erz = 0; q = 0;
       for (let z = z0; z <= z1; z++) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++, q++) {
         const c = kosten[q]; if (c > grenze + 4) continue;
         const i = id(x, y, z), alt = this.dichte[i];
         const neu = Math.min(alt, klemm(Math.round(FEST + (c - grenze) * 127), 0, 255));
-        weg += alt - neu; this.dichte[i] = neu;
+        weg += alt - neu; this.dichte[i] = neu; if (hart && hart[i] < 100) erz += alt - neu;
         if (!neu) this.mat[i] = 0;
         else if (this.mat[i] !== STAUB && this.fern[i] / 8 > 0.3) {
           const l = (1 - (c - grenze) / 4) * LOCKER * (0.55 + 0.45 * this.bruch[i] / 127);
           if (l > this.mat[i]) this.mat[i] = Math.min(LOCKER, l);
         }
       }
-      weg /= 255;
+      weg /= 255; erz /= 255;
 
       // Es zählt die Stelle der Schneide, die dem Fund am nächsten ist.
       const treffer = [], stellen = (halb ? [0, -0.8, 0.8] : [0]).map((k) => [0, 1, 2].map((a) => p[a] + r[a] * 1.5 + s[a] * k * halb));
@@ -336,12 +427,11 @@
         if (fund.geborgen) continue;
         let d = 1e9, ort = p; for (const q of stellen) { const e = this.abstand(fund, q); if (e < d) { d = e; ort = q; } }
         const dz = D.schaden(E, d, L, fund.S, fund.robust);
-        if (dz > 0.001) treffer.push(this.beschaedige(fund, dz, { wkz: kraft > 0.7 ? 'voll' : 'leicht', d, ort, r }));
+        if (dz > 0.001) treffer.push(this.beschaedige(fund, dz, { wkz: werkzeug === 'pickel' || werkzeug === 'schaufel' ? werkzeug : kraft > 0.7 ? 'voll' : 'leicht', d, ort, r }));
       }
-      const lose = this.loesen();
-      const k = this.staubfall(p, weg * 0.09, 13);
+      const lose = this.loesen(), k = vereint(this.staubfall(p, weg * (this.sand ? 0.03 : 0.09), 13), this.rutsche([x0, y0, z0, x1, y1, z1]));
       return {
-        weg, E, treffer, brocken: lose.brocken, ...this.naehe(p),
+        weg, E, treffer, brocken: lose.brocken, erzTeil: weg ? erz / weg : 0, ...this.naehe(p),
         kasten: vereint(vereint([x0, y0, z0, x1, y1, z1], k), lose.kasten)
       };
     }
@@ -396,7 +486,7 @@
       weg.length = 0;
       let staub = 0, menge = 0;
       for (let z = z0; z <= z1; z++) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-        const i = id(x, y, z), d = this.dichte[i]; if (!d) continue;
+        const i = id(x, y, z), d = this.dichte[i]; if (!d || (this.hart && this.hart[i] === 255 && this.mat[i] !== STAUB) || (this.wand && d <= this.wand[i])) continue;
         const vx = x + 0.5 - nx / 2 - p[0], vy = y + 0.5 - p[1], vz = z + 0.5 - nz / 2 - p[2], e = (vx * vx + vy * vy + vz * vz) / (R * R);
         if (e > 1) continue;
         const m = this.mat[i], nah = this.fern[i] / 8;
@@ -405,6 +495,7 @@
           if (nah < w.rest) continue;
           rate = w.fest + (w.locker - w.fest) * m / LOCKER;
           if (nah < 2.2) rate += w.nah * klemm((2.4 - nah) / 1.4, 0, 1);
+          if (this.hart) rate *= 100 / Math.max(80, this.hart[i]);
           if (w.eben) rate *= klemm(0.55 + (vx * o[0] + vy * o[1] + vz * o[2]) / 3.5, 0.1, 1.7);
         }
         if (!this.offen(x, y, z)) continue;
@@ -490,6 +581,7 @@
       };
       let n = 0;
       for (let z = 0; z < nz; z++) for (let x = 0; x < nx; x++) { const i = id(x, 0, z); if (zu(i)) { an[i] = 1; stapel[n++] = i; } }
+      if (this.hart) for (let i = 0; i < N; i++) if (this.hart[i] === 255 && !an[i] && zu(i)) { an[i] = 1; stapel[n++] = i; }   // hängt im Berg
       // Unberührte Funde bleiben, wo sie sind, auch wenn unter ihnen nichts mehr ist.
       for (let i = 0; i < N; i++) if (fundzelle[i] && !an[i]) { an[i] = 1; stapel[n++] = i; }
       flut(n);
@@ -498,7 +590,7 @@
       for (let s = 0; s < N; s++) {
         if (an[s] || dichte[s] < FEST) continue;
         // Zusammenhängendes loses Stück einsammeln
-        const liste = [s]; an[s] = 1;
+        const liste = [s]; an[s] = 1; let erz = 0;
         let lo = [nx, ny, nz], hi = [0, 0, 0];
         for (let k = 0; k < liste.length; k++) {
           const i = liste[k], x = i % nx, r = (i - x) / nx, y = r % ny, z = (r - y) / ny;
@@ -512,11 +604,12 @@
         for (const i of liste) {
           const x = i % nx, r = (i - x) / nx, y = r % ny, z = (r - y) / ny;
           if (v) v.dichte[(x - lo[0] + 1) + v.nx * ((y - lo[1] + 1) + v.ny * (z - lo[2] + 1))] = dichte[i];
-          dichte[i] = 0; this.mat[i] = 0;
+          dichte[i] = 0; this.mat[i] = 0; if (this.hart && this.hart[i] < 100) erz++;
         }
         kasten = vereint(kasten, [...lo, ...hi]);
         brocken.push({
-          raster: v, zellen: liste.length,
+          raster: v, zellen: liste.length, erzTeil: erz / liste.length,
+          versatz: v ? [lo[0] - 1 - nx / 2 + v.nx / 2, lo[1] - 1, lo[2] - 1 - nz / 2 + v.nz / 2] : null,   // eigene Masse → Lage im Block
           mitte: [(lo[0] + hi[0] + 1) / 2 - nx / 2, (lo[1] + hi[1] + 1) / 2, (lo[2] + hi[2] + 1) / 2 - nz / 2],
           mass: [hi[0] - lo[0] + 1, hi[1] - lo[1] + 1, hi[2] - lo[2] + 1]
         });
@@ -545,8 +638,8 @@
         treffer = this.beschaedige(f, fehlt * WERTE.bruchFaktor, { wkz: 'zug', d: 0, ort });
       }
       f.geborgen = true; this.leereFundzellen(f);
-      const lose = this.loesen();
-      return { frei, treffer, brocken: lose.brocken, kasten: lose.kasten };
+      const lose = this.loesen(), r = ARTEN[f.art].groesse / 2 + 4, x = f.ort[0] + nx / 2, q = f.ort[2] + nz / 2;
+      return { frei, treffer, brocken: lose.brocken, kasten: vereint(lose.kasten, this.rutsche([Math.floor(x - r), 0, Math.floor(q - r), Math.ceil(x + r), ny - 1, Math.ceil(q + r)])) };
     }
     beruehrt(f, k) {
       const r = ARTEN[f.art].groesse / 2 + 3;

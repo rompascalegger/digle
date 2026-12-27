@@ -24,6 +24,10 @@
       const q = k.createBufferSource(); q.buffer = this.rauschen; q.loop = true;
       this.pF = k.createBiquadFilter(); this.pF.type = 'bandpass'; this.pF.frequency.value = 3400; this.pF.Q.value = 0.7;
       this.pG = k.createGain(); this.pG.gain.value = 0; q.connect(this.pF); this.pF.connect(this.pG); this.pG.connect(this.aus); q.start();
+      // Wind auf dem Grat, nur am Berg zu hören
+      const wq = k.createBufferSource(); wq.buffer = this.rauschen; wq.loop = true; wq.playbackRate.value = 0.7;
+      this.wF = k.createBiquadFilter(); this.wF.type = 'bandpass'; this.wF.frequency.value = 340; this.wF.Q.value = 0.8;
+      this.wG = k.createGain(); this.wG.gain.value = 0; wq.connect(this.wF); this.wF.connect(this.wG); this.wG.connect(this.aus); wq.start();
       this.naechste = k.currentTime + 2;
     }
     puffer(dauer, f, kanaele) {
@@ -48,9 +52,10 @@
       s.connect(b); b.connect(g); this.ziel(g); s.start(t, z() * 1.6); s.stop(t + dauer + 0.02);
     }
 
-    // Meissel und Hammer. aufFund: Die Spitze sitzt direkt auf der Schale.
-    schlag(kraft, dumpf, aufFund) {
-      if (!this.k) return; const v = 0.45 + 0.55 * kraft, u = dumpf, y = 1 + (z() - 0.5) * 0.05;
+    // Meissel und Hammer oder Spitzhacke. aufFund: Die Spitze sitzt direkt auf der Schale. Fels klingt härter als Gips.
+    schlag(kraft, dumpf, aufFund, hacke) {
+      if (!this.k) return; const v = 0.45 + 0.55 * kraft, u = dumpf, y = (1 + (z() - 0.5) * 0.05) * (hacke ? 0.72 : 1);
+      if (this.draussen) { this.stoss('bandpass', 3100 - 1300 * u, 1.4, 0.035, 0.5 * v); this.klang(1240 * y * (1 - 0.3 * u), 0.05, 0.13 * v, { form: 'triangle', bis: 820 * y }); if (hacke) this.klang(96, 0.2, 0.3 * v, { bis: 54 }); }
       [2130, 3480, 5210, 7350].forEach((f, i) => this.klang(f * y * (1 + (z() - 0.5) * 0.01), 0.15 / (1 + i * 0.5), 0.085 * v * (1 - 0.65 * u) / (1 + i * 0.6)));
       this.stoss('lowpass', 2100 - 1500 * u, 0.6, 0.07 + 0.05 * kraft, 0.62 * v);
       this.stoss('bandpass', 900 - 420 * u, 0.9, 0.05, 0.5 * v);
@@ -58,6 +63,13 @@
       if (u > 0.25) this.klang(236 - 60 * u, 0.24, 0.12 * u * v, { form: 'triangle' });
       if (aufFund) { this.klang(3120 * y, 0.05, 0.16 * v); this.klang(4710 * y, 0.035, 0.1 * v); }
       this.rieseln(3 + kraft * 9, 0.05);
+    }
+    // Schaufel im Sand: ein langes Rauschen, über einem Fund dumpfer
+    schaufeln(kraft, dumpf, aufFund) {
+      if (!this.k) return; const v = 0.45 + 0.55 * kraft, u = dumpf;
+      this.stoss('bandpass', 1900 - 800 * u, 0.6, 0.2 + 0.14 * kraft, 0.75 * v, { bis: 620 }); this.stoss('highpass', 4200, 0.5, 0.13, 0.2 * v); this.stoss('bandpass', 1100, 0.5, 0.34, 0.22 * v, { nach: 0.1, bis: 2600 });
+      this.klang(150 - 60 * u, 0.12 + 0.16 * u, (0.12 + 0.4 * u) * v, { bis: 70 }); if (aufFund) { this.klang(2650, 0.06, 0.16 * v); this.klang(3980, 0.04, 0.08 * v); }
+      this.rieseln(4 + kraft * 8, 0.14);
     }
     // Abklopfen: Der Unterschied zwischen hohl und voll muss deutlich sein.
     klopf(dumpf, aufFund) {
@@ -122,12 +134,26 @@
     // Beim Ausholen: Ab hier kann ein Schlag einem Fund schaden.
     grenze() { if (!this.k) return; this.klang(587.3, 0.07, 0.06, { form: 'triangle', an: 0.004 }); }
 
+    // Schleifscheibe: Rauschen und Singen, beides steigt mit der Tiefe. laeuft = Drehzahl 0 bis 1
+    schleif(druck, tiefe, laeuft) {
+      if (!this.k) return; const k = this.k, t = k.currentTime;
+      if (!this.sG) {
+        if (!laeuft) return; const q = k.createBufferSource(); q.buffer = this.rauschen; q.loop = true; this.sF = k.createBiquadFilter(); this.sF.type = 'bandpass'; this.sF.Q.value = 1.6; this.sG = k.createGain(); this.sG.gain.value = 0; q.connect(this.sF); this.sF.connect(this.sG); this.sG.connect(this.aus); q.start();
+        this.sO = k.createOscillator(); this.sO.type = 'triangle'; this.oG = k.createGain(); this.oG.gain.value = 0; this.sO.connect(this.oG); this.oG.connect(this.aus); this.sO.start();
+      }
+      this.sG.gain.setTargetAtTime(0.018 * laeuft + 0.2 * druck, t, 0.05); this.sF.frequency.setTargetAtTime(500 + 1500 * druck + 1900 * tiefe * druck, t, 0.05);
+      this.oG.gain.setTargetAtTime(0.008 * laeuft + 0.02 * druck, t, 0.05); this.sO.frequency.setTargetAtTime(92 + 40 * laeuft + 260 * tiefe * druck, t, 0.06);
+    }
+
     // Leise Einzeltöne. ruhe = 1 schaltet sie beim Freilegen ganz aus.
     takt(ruhe) {
       if (!this.k) return; const k = this.k, t = k.currentTime;
-      const [grund, mehr, pegel, welle] = { pinsel: [2300, 2300, 0.2, 31], schaber: [1150, 900, 0.42, 47], nadel: [3000, 0, 0, 1] }[this.pinselArt || 'pinsel'];
+      const [grund, mehr, pegel, welle] = { pinsel: [2300, 2300, 0.2, 31], schaber: [1150, 900, 0.42, 47], nadel: [3000, 0, 0, 1], harke: [1500, 1700, 0.42, 23], kelle: [2100, 1100, 0.26, 17] }[this.pinselArt || 'pinsel'];
       this.pG.gain.setTargetAtTime(this.pinselZiel * pegel * (0.75 + 0.25 * Math.sin(t * welle)), t, 0.03);
       this.pF.frequency.setTargetAtTime((grund + mehr * this.pinselZiel) * (1 - 0.45 * (this.pinselDumpf || 0)), t, 0.05);
+      // Brandung am Strand, im Takt der Wellen
+      if (this.meer) { const w = 0.5 + 0.5 * Math.sin(t * 0.52), x = 0.5 + 0.5 * Math.sin(t * 0.91 + 1.3); this.wG.gain.setTargetAtTime(0.035 + 0.075 * w * w + 0.03 * x, t, 0.4); this.wF.frequency.setTargetAtTime(420 + 900 * w + 250 * x, t, 0.5); }
+      else this.wG.gain.setTargetAtTime(this.draussen ? 0.05 + 0.035 * Math.sin(t * 0.43) + 0.02 * Math.sin(t * 1.13 + 2) : 0, t, 0.6); if (!this.meer) this.wF.frequency.setTargetAtTime(330 + 120 * Math.sin(t * 0.31) + 60 * Math.sin(t * 0.83), t, 0.5);
       this.musik.gain.setTargetAtTime(this.musikAn && !ruhe ? 0.5 : 0, t, ruhe ? 0.7 : 2.2);
       if (!this.musikAn || ruhe) { this.naechste = Math.max(this.naechste, t + 1.5); return; }
       if (t < this.naechste) return;
@@ -136,6 +162,10 @@
       const f = tief ? leiter[Math.floor(z() * 3)] / 2 : leiter[this.schritt], l = 0.045 + z() * 0.03;
       this.klang(f, 2.8, l, { an: 0.02, ziel: this.weit }); this.klang(f * 2.003, 1.3, l * 0.28, { an: 0.012, ziel: this.weit });
       if (z() < 0.3) this.klang(f * 1.5, 2.4, l * 0.5, { an: 0.03, nach: 0.35, ziel: this.weit });
+      // Von weit unten Kuhglocken
+      if (this.draussen && z() < 0.22) { const g = [523, 587, 659, 698][Math.floor(z() * 4)] * 0.75; for (let i = 0; i < 3 + z() * 4; i++) { const n = i * (0.42 + z() * 0.16); this.klang(g, 0.7, 0.014, { nach: n, ziel: this.weit }); this.klang(g * 2.71, 0.35, 0.008, { nach: n, ziel: this.weit }); } }
+      // Möwen in der Ferne
+      if (this.meer && z() < 0.2) for (let i = 0, n = 2 + z() * 3; i < n; i++) { const g = 1500 + z() * 260; this.klang(g, 0.34, 0.011, { nach: i * 0.42, an: 0.04, bis: g * 0.66, form: 'triangle', ziel: this.weit }); }
       this.naechste = t + [0.7, 1.4, 1.4, 2.1, 2.8, 4.2][Math.floor(z() * 6)];
     }
   }
