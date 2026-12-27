@@ -1,6 +1,8 @@
 /* Digle – Probespieler für die Entwicklung. Im Browser mit ?dev=1 laden:
      await import('/tools/probe.js'); await probe.fund(0); probe.lauf(5);
-   Spielt über dieselben Eingaben wie ein Mensch und läuft auch in einem gedrosselten Fenster. */
+   Spielt über dieselben Eingaben wie ein Mensch und läuft auch in einem gedrosselten Fenster.
+   Achtung: Es spielt im echten Spielstand. Zum Testen http://127.0.0.1:8170 öffnen, das hat einen eigenen Speicher
+   und lässt den Stand unter http://localhost:8170 in Ruhe. */
 (function () {
   'use strict';
   const g = window.digle, s = g.spiel, warte = (ms) => new Promise((r) => setTimeout(r, ms));

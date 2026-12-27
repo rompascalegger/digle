@@ -29,7 +29,7 @@
 
   // Hier liegen die Werkzeuge, wenn man sie nicht braucht: [x-, y-, z-Achse, Ort, Länge entlang]
   const ABLAGE = {
-    meissel: { y: V.norm([0.12, 0, -1]), hoch: 6.4, o: [84, 6.4, 48], von: 0, bis: 104, längs: 'y' },
+    meissel: { y: V.norm([0.12, 0, -1]), hoch: 6.8, o: [85, 6.8, 44], von: 0, bis: 86, längs: 'y' },
     hammer: { x: V.norm([0.1, 0, 1]), hoch: 8.4, o: [101, 8.4, -44], von: -10, bis: 140, längs: 'x' },
     pinsel: { y: V.norm([-0.1, 0, 1]), hoch: 4.6, o: [-88, 4.7, -42], von: 0, bis: 133, längs: 'y' },
     schaber: { y: V.norm([1, 0, 0.05]), hoch: 5.9, o: [-66, 5.9, -92], von: 0, bis: 122, längs: 'y' },
@@ -132,12 +132,12 @@
     // ---------- Meissel ----------
     richtungen(n) {
       // Rechtshändig: Das Werkzeug lehnt nach rechts und lässt die Stelle frei.
-      const k = this.K, w = V.plus(V.mal(k.rechts, -0.9), V.kreuz([0, 1, 0], k.rechts), 0.42), vor = V.minus(w, V.mal(n, V.punkt(w, n)));
+      const k = this.K, w = V.plus(V.mal(k.rechts, -0.86), V.kreuz([0, 1, 0], k.rechts), 0.5), vor = V.minus(w, V.mal(n, V.punkt(w, n)));
       const t = V.lang(vor) > 0.12 ? V.norm(vor) : V.norm(V.minus(k.oben, V.mal(n, V.punkt(k.oben, n))));
       // Stösst der Schaft an eine Wand, richtet er sich auf, bis er frei steht.
       let r; for (let a = this.winkel; ; a += 0.09) {
         r = V.norm(V.minus(V.mal(t, Math.cos(a)), V.mal(n, Math.sin(a)))); if (a > 1.95) break;
-        let frei = true; for (let l = 15; l < 104 && frei; l += 7) frei = !this.block.fest(this.spitze[0] - r[0] * l, this.spitze[1] - r[1] * l - 4.5, this.spitze[2] - r[2] * l);
+        let frei = true; for (let l = 15; l < 86 && frei; l += 7) frei = !this.block.fest(this.spitze[0] - r[0] * l, this.spitze[1] - r[1] * l - 4.5, this.spitze[2] - r[2] * l);
         if (frei) break;
       }
       return { t, r };
@@ -399,7 +399,7 @@
         liste.push({ netz: F.hammer(), art: 'quer', M: M.lage(x2, y2, q, V.plus(V.plus(dreh, x2, -128), y2, -22)), ohneSchatten: ohne });
       };
       if (this.wahl === 'meissel' && aktiv) {
-        const { t } = this.richt, y = V.mal(this.achse, -1), r = this.achse, x = V.norm(V.kreuz(t, y)), tief = this.hieb && this.hieb.da ? 0.6 : 0.2, o = V.plus(p, r, tief);
+        const { t } = this.richt, y = V.mal(this.achse, -1), r = this.achse, x = this.breitseite(V.norm(V.kreuz(t, y)), y, 0.55), tief = this.hieb && this.hieb.da ? 0.6 : 0.2, o = V.plus(p, r, tief);
         liste.push({ netz: F.meissel(), art: 'ding', M: M.lage(x, y, V.kreuz(x, y), o) }); hammerAn(V.plus(o, y, F.MEISSEL_LANG), y, this.hub);
       } else { liegt('meissel'); if (this.wahl !== 'hammer' || !aktiv) liegt('hammer'); }
       if (this.wahl === 'hammer' && aktiv) {
@@ -413,7 +413,7 @@
       } else liegt('pinsel');
       if (this.wahl === 'schaber' && aktiv) {
         // Die Kante liegt flach auf, der Griff lehnt nach rechts und schwingt beim Schaben leicht mit
-        const y = this.haltung(V.plus(V.plus(V.plus(V.mal(n, 0.62), k.f, -0.2), k.rechts, 0.85), s, v * 0.12), 26), x = V.norm(V.kreuz(y, n)), hin = this.fuehrt ? (1 - v) * 2.2 * Math.sin(uhr * 21) : 0;
+        const y = this.haltung(V.plus(V.plus(V.plus(V.mal(n, 0.62), k.f, -0.2), k.rechts, 0.85), s, v * 0.12), 26), x = this.breitseite(V.norm(V.kreuz(y, n)), y, 0.4), hin = this.fuehrt ? (1 - v) * 2.2 * Math.sin(uhr * 21) : 0;
         liste.push({ netz: F.schaber(), art: 'ding', M: M.lage(x, y, V.kreuz(x, y), V.plus(V.plus(p, n, this.fuehrt ? 0.1 : 2.4), k.rechts, hin)) });
       } else liegt('schaber');
       if (this.wahl === 'nadel' && aktiv) {
@@ -425,6 +425,8 @@
         liste.push({ netz: F.balg(), art: 'ding', M: M.lage(V.mal(x, eng), y, V.mal(V.kreuz(x, y), eng), V.plus(p, y, 10)) });
       } else liegt('balg');
     }
+    // Dreht ein flaches Werkzeug etwas um seine Achse, damit man die Klinge von vorn und nicht nur ihre Kante sieht
+    breitseite(x, y, a) { const q = V.norm(V.kreuz(y, this.K.f)); return V.norm(V.misch(x, V.mal(q, V.punkt(x, q) < 0 ? -1 : 1), a)); }
     // Neigt einen Griff so weit auf, dass er nicht in einer Kraterwand steckt
     haltung(wunsch, ab) {
       const p = this.spitze; let r = V.norm(wunsch); const y = r;

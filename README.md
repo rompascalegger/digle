@@ -20,9 +20,11 @@ und http://localhost:8170 öffnen. Der Server verbietet das Zwischenspeichern, g
 
 | | Maus und Tasten | Finger |
 |---|---|---|
-| Schlagen | halten holt aus, loslassen schlägt, kurzer Klick ist ein leichter Schlag | ziehen setzt an, rote Taste schlägt |
+| Schlagen | halten holt aus, loslassen schlägt. Solange der Ring grün ist, nimmt kein Fund Schaden | ziehen setzt an, rote Taste schlägt, ihr Ring zeigt die Kraft |
 | Winkel des Meissels | Mausrad | Regler links |
-| Werkzeug | `1` Meissel, `2` Abklopfen, `3` Pinsel, `4` Bergen | Leiste unten |
+| Schaber, Nadel, Pinsel | gedrückt ziehen | ziehen |
+| Blasebalg | klicken, halten pustet weiter | tippen, halten pustet weiter |
+| Werkzeug | `1` Meissel, `2` Abklopfen, `3` Schaber, `4` Nadel, `5` Blasebalg, `6` Pinsel, `7` Bergen | Leiste unten |
 | Block drehen | rechte Taste ziehen oder Pfeile, Strg und Mausrad zum Heranholen | zwei Finger |
 | Lampe | Regler unten links. Flaches Licht zeigt Beulen und Risse über einem Fund | gleich |
 
@@ -38,7 +40,7 @@ Dateien aus dem Cache.
 
 - `js/regeln.js` – alle Zahlen und Formeln: Abtrag, Schaden, Arten, Inhalt der Blöcke, Tagesblock, Serie
 - `js/muscheln.js` – die fünf Arten als berechnete Körper
-- `js/block.js` – der Gips: Schlag, Pinsel, lose Brocken, freier Anteil, Bergen, Speichern
+- `js/block.js` – der Gips: Schlag, schonende Werkzeuge, Blasebalg, lose Brocken, freier Anteil, Bergen, Speichern
 - `js/netz.js` – Oberfläche aus dem Raster (Surface Nets), rechnet im Worker und zur Not ohne
 - `js/formen.js` – Werkzeuge, Tisch, Schrank
 - `js/bild.js` – Renderer: Licht, Schatten, Staub, Tiefenschärfe, Schäden auf der Schale
@@ -60,14 +62,15 @@ Ohne Node geht es auch mit dem Programm von VS Code:
 $env:ELECTRON_RUN_AS_NODE = '1'; & "$env:LOCALAPPDATA\Programs\Microsoft VS Code\Code.exe" tests/test.js | Out-Host; Remove-Item Env:ELECTRON_RUN_AS_NODE
 ```
 
-Einzelne Gruppen: `regeln`, `muscheln`, `block` oder `spiel` anhängen.
+Einzelne Gruppen: `regeln`, `muscheln`, `block`, `schonend` oder `spiel` anhängen.
 
 Im Browser: `?dev=1` legt `window.digle` offen. Danach in der Konsole `await import('/tools/probe.js')`, dann spielt
-`await probe.fund(0)` einen Fund frei, und `await probe.pixel()` sucht ungültige Bildpunkte. Das verändert den eigenen Spielstand.
+`await probe.fund(0)` einen Fund frei, und `await probe.pixel()` sucht ungültige Bildpunkte. Das spielt im echten Spielstand.
+Zum Testen darum http://127.0.0.1:8170 öffnen: Diese Adresse hat einen eigenen Speicher.
 
 ## Stand
 
-Gebaut ist **Stufe 1** des Konzepts, der Gipsblock auf dem Küchentisch: fünf Arten, vier Werkzeuge, Streiflicht,
+Gebaut ist **Stufe 1** des Konzepts, der Gipsblock auf dem Küchentisch: fünf Arten, sieben Werkzeuge, Streiflicht,
 Vitrine, Blockwahl, Tagesblock mit Serie und Teilen.
 
 Noch nicht gebaut: Testgrube, Wasser, Lager, Geld, Museum, Fossilien und alles Weitere ab Stufe 2. Formeln, die im
@@ -77,8 +80,11 @@ Spiel aber noch nicht zu sehen.
 Abweichungen vom Konzept:
 
 - Eigener Renderer statt Three.js und TypeScript. So bleibt es bei statischen Dateien ohne Build.
-- Robustheit der Arten höher als zuerst gerechnet. Sonst blieben bei grobem Spiel nur 7 % übrig, jetzt rund 24 %.
-  Sorgfältiges Spiel erreicht 98 %.
+- Funde halten mehr aus. Bis gut ein Drittel der vollen Kraft (`D.schonKraft`) schadet ein Schlag keiner Art, auch nicht
+  direkt darauf. Stärkere Schläge geben Kratzer und Risse, Stücke brechen erst ab einem Viertel Verlust ab. Der Gips leitet
+  Erschütterung schlechter weiter als Stein (`leitung`). Probespieler: nur volle Kraft 61 %, gemischt 73 %, dosiert 99 %.
+- Schaber, Nadel, Pinsel und Blasebalg verletzen nie einen Fund. Allein damit dauert ein Block rund zweieinhalb Minuten
+  reine Arbeitszeit, der Meissel trägt gut dreimal so schnell ab wie der Schaber.
 - Neu dazu: Lichtband und Klang beim ersten Zipfel eines Funds, Enthüllung mit Zählwerk, Artenreihe, Tagesserie.
   Ein Tag zählt nur, wenn mindestens ein Fund geborgen wurde.
 

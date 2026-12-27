@@ -35,13 +35,13 @@
     }
   }
 
-  // Breitmeissel: Schneide im Ursprung, 17 mm breit entlang x, Schaft entlang +y
+  // Breitmeissel: Schneide im Ursprung, 19 mm breit entlang x, Schaft entlang +y
   function meissel() {
     const n = netz(), st = [], stahl = [0.6, 0.59, 0.57], lack = [0.55, 0.09, 0.06];
     zug(n, st, [
-      [0, 0, 0, 2.6, stahl, STAHL], [0, 8.5, 0.3, 2.6, stahl, STAHL, true], [6, 8.5, 1.6, 2.6, stahl, STAHL, true], [26, 8, 4, 3, stahl, STAHL],
-      [38, 6.2, 5.7, 4, stahl, STAHL, true], [40, 6.6, 6.4, 5, lack, LACK], [82, 6.6, 6.5, 5, lack, LACK, true],
-      [83, 6, 6, 5, stahl, STAHL], [97, 6, 6, 4, stahl, STAHL], [101, 7.5, 7.5, 2.4, stahl, STAHL], [103.6, 6.9, 6.9, 2, stahl, STAHL, true], [104, 0, 0, 2, stahl, STAHL]
+      [0, 0, 0, 2.6, stahl, STAHL], [0, 9.5, 0.3, 2.6, stahl, STAHL, true], [6, 9.5, 1.7, 2.6, stahl, STAHL, true], [22, 9, 3.8, 3, stahl, STAHL],
+      [34, 6.6, 6, 4, stahl, STAHL, true], [36, 7, 6.8, 5, lack, LACK], [68, 7, 6.9, 5, lack, LACK, true],
+      [69, 6.2, 6.2, 5, stahl, STAHL], [79, 6.2, 6.2, 4, stahl, STAHL], [83, 7.9, 7.9, 2.4, stahl, STAHL], [85.6, 7.2, 7.2, 2, stahl, STAHL, true], [86, 0, 0, 2, stahl, STAHL]
     ], 40);
     return fertig(n, st);
   }
@@ -152,6 +152,6 @@
     meissel: einmal('meissel', meissel), hammer: einmal('hammer', hammer), pinsel: einmal('pinsel', pinsel),
     schaber: einmal('schaber', schaber), nadel: einmal('nadel', nadel), balg: einmal('balg', balg),
     splitter: einmal('splitter', splitter), tisch: einmal('tisch', tisch),
-    schrank: (s, z) => einmal('schrank' + s + z, () => schrank(s, z))(), MEISSEL_LANG: 104, FACH
+    schrank: (s, z) => einmal('schrank' + s + z, () => schrank(s, z))(), MEISSEL_LANG: 86, FACH
   };
 })(globalThis.Digle = globalThis.Digle || {});
