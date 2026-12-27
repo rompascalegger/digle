@@ -1,7 +1,7 @@
 /* Tests der Spiellogik ohne Anzeige.
    Aufruf aus dem Projektordner, mit Node oder mit dem Node aus VS Code (siehe README):
      node tests/test.js            alle Gruppen
-     node tests/test.js regeln     nur eine Gruppe (regeln, muscheln, block, spiel) */
+     node tests/test.js regeln     nur eine Gruppe (regeln, muscheln, block, schonend, spiel) */
 'use strict';
 const path = require('path');
 for (const f of ['regeln', 'muscheln', 'netz', 'block']) require(path.join(__dirname, '..', 'js', f + '.js'));
@@ -21,12 +21,17 @@ gruppen.regeln = () => {
   pruefe('Meissel voll: 5,4 cm in Sandstein', nahe(D.sichererAbstand(v.E, 2, v.lambda), 54, 0.5), D.sichererAbstand(v.E, 2, v.lambda).toFixed(1) + ' mm');
   const L = v.lambda * D.WERTE.gips.leitung, ds = D.sichererAbstand(v.E, 2, L);
   pruefe('Am sicheren Abstand entsteht kein Schaden', D.schaden(v.E, ds + 0.01, L, 2, 40) === 0 && D.schaden(v.E, ds - 0.5, L, 2, 40) > 0, 'Gips voll ' + ds.toFixed(1) + ' mm');
+  pruefe('Leichter Schlag liegt bei jeder Art unter der Grenze', D.ARTLISTE.every((a) => l.E < D.ARTEN[a].S) && D.schonKraft > 0.3 && D.schonKraft < 0.6, 'sicher bis ' + D.schonKraft.toFixed(2));
+  pruefe('Voller Treffer kostet höchstens 10 %', D.ARTLISTE.every((a) => { const s = D.schaden(v.E, 0, L, D.ARTEN[a].S, D.ARTEN[a].R); return s > 0.05 && s <= 0.101; }), D.ARTLISTE.map((a) => a + ' ' + D.schaden(v.E, 0, L, D.ARTEN[a].S, D.ARTEN[a].R).toFixed(3)).join(', '));
   pruefe('Krug 90 % mit Dokumentation: 256', nahe(D.wert(200, 0.9, 1), 256, 0.5));
   pruefe('Krug 50 % ohne Dokumentation: 71', nahe(D.wert(200, 0.5, 0), 71, 0.5));
   pruefe('Wasser macht Gips weicher', D.volumen(4, D.WERTE.gips, 1) > 3 * D.volumen(4, D.WERTE.gips, 0));
   pruefe('Tagesnummer', D.tagNummer('2026-12-27') === 1 && D.tagNummer('2027-01-01') === 6);
   pruefe('Tag in Ortszeit', D.tag(new Date(2027, 0, 5, 23, 59)) === '2027-01-05');
   pruefe('Gleicher Startwert, gleicher Inhalt', JSON.stringify(D.inhalt('tag:x')) === JSON.stringify(D.inhalt('tag:x')) && JSON.stringify(D.inhalt('a')) !== JSON.stringify(D.inhalt('b')));
+  const E = { z: [0.5] }, T3 = { '2026-12-30': E, '2026-12-31': E, '2027-01-01': E };
+  pruefe('Tagesserie über den Jahreswechsel', D.serie(T3, '2027-01-01') === 3 && D.serie(T3, '2027-01-02') === 3 && D.serie(T3, '2027-01-03') === 0 && D.serie({}, '2027-01-01') === 0);
+  pruefe('Aufgeben ohne Fund zählt nicht zur Serie', D.serie({ ...T3, '2027-01-02': { z: [] } }, '2027-01-02') === 0 && D.serie({ ...T3, '2026-12-31': { z: [] } }, '2027-01-01') === 1);
   let drei = true, ab = true; const zahl = {};
   for (let i = 0; i < 1500; i++) {
     const f = D.inhalt('t' + i); if (f.length !== 3) drei = false;
@@ -98,8 +103,8 @@ gruppen.block = () => {
   // Abtrag entspricht der Formel
   for (const kraft of [0, 1]) {
     const c = neu('abtrag' + kraft, { erster: true }), h = c.strahl([-10, 200, -36], [0, -1, 0]);
-    t = Date.now(); const r = c.schlag(h.p, h.n, [0, -1, 0], kraft); const ms = Date.now() - t;
-    const soll = D.volumen(D.schlagwerte(kraft).E, D.WERTE.gips, 0) * 1000;
+    t = Date.now(); const r = c.schlag(h.p, h.n, [0, -1, 0], kraft, [0, 0, 1]); const ms = Date.now() - t;
+    const soll = D.volumen(D.schlagwerte(kraft).E, D.WERTE.gips, 0) * 1000 * D.schlagwerte(kraft).mehr;
     pruefe('Abtrag folgt V = k·E/H, Kraft ' + kraft, nahe(r.weg / soll, 1, 0.12), r.weg.toFixed(0) + ' statt ' + soll.toFixed(0) + ' mm³, ' + ms + ' ms, Krater ' + (h.p[1] - c.hoehe(-10, -36)) + ' mm tief');
   }
 
@@ -108,7 +113,7 @@ gruppen.block = () => {
   const weit = c.strahl([f.ort[0], 200, -36], [0, -1, 0]);
   c.schlag(weit.p, weit.n, [0, -1, 0], 0); pruefe('Leichter Schlag weit weg schadet nicht', c.funde.every((x) => x.zustand === 1));
   const r = c.schlag(ueber.p, ueber.n, [0, -1, 0], 1);
-  pruefe('Voller Schlag über dem Fund schadet', f.zustand < 0.95 && r.treffer.length >= 1 && f.schaeden.length > 0, f.art + ' ' + f.zustand.toFixed(2) + ' ' + JSON.stringify(f.schaeden[0]));
+  pruefe('Voller Schlag über dem Fund schadet', f.zustand < 0.995 && f.zustand > 0.88 && r.treffer.length >= 1 && f.schaeden.length > 0, f.art + ' ' + f.zustand.toFixed(2) + ' ' + JSON.stringify(f.schaeden[0]));
   pruefe('Klopfen klingt über dem Fund dumpfer', c.naehe(ueber.p).dumpf > 0.5 && c.naehe(weit.p).dumpf < 0.15, c.naehe(ueber.p).dumpf.toFixed(2) + ' / ' + c.naehe(weit.p).dumpf.toFixed(2));
 
   // Abgetrenntes Stück fällt
@@ -121,9 +126,51 @@ gruppen.block = () => {
   pruefe('Gespeicherter Stand lädt gleich', g.funde[0].zustand === f.zustand && g.dichte.every((x, i) => x === c.dichte[i]));
 };
 
+// Legt die Oberseite eines Funds frei, ohne ihn zu berühren, damit Schläge direkt auf der Schale landen.
+function blank(b, f) {
+  for (let i = 0; i < b.dichte.length; i++) { const x = i % 120, y = ((i - x) / 120) % 40; if (!b.fundzelle[i] && y + 0.5 > f.ort[1]) { b.dichte[i] = 0; b.mat[i] = 0; } }
+  return b.strahl([f.ort[0], 200, f.ort[2]], [0, -1, 0]);
+}
+gruppen.schonend = () => {
+  const gefunden = {}; for (let i = 0; Object.keys(gefunden).length < 5 && i < 60; i++) for (const f of D.inhalt('art' + i)) gefunden[f.art] = gefunden[f.art] || ['art' + i, f.nr];
+  const heil = [], einer = [], drei = [];
+  for (const art of D.ARTLISTE) {
+    const [saat, nr] = gefunden[art], b = neu(saat), f = b.funde[nr], h = blank(b, f);
+    for (let i = 0; i < 25; i++) b.schlag(h.p, h.n, [0.25, -0.968, 0], D.schonKraft * (i % 5) / 4, [0, 0, 1]);
+    heil.push(f.zustand);
+    b.schlag(h.p, h.n, [0.25, -0.968, 0], 1, [0, 0, 1]); einer.push([f.zustand, f.schaeden.some((s) => s.t === 'abbruch')]);
+    b.schlag(h.p, h.n, [0.25, -0.968, 0], 1, [0, 0, 1]); b.schlag(h.p, h.n, [0.25, -0.968, 0], 1, [0, 0, 1]); drei.push(f.zustand);
+  }
+  pruefe('25 leichte Schläge direkt auf die Schale: kein Kratzer', heil.every((z) => z === 1), heil.join(' '));
+  pruefe('Ein voller Schlag direkt darauf: Riss, aber nichts bricht ab', einer.every(([z, ab]) => z < 0.96 && z > 0.89 && !ab), einer.map((e) => e[0].toFixed(2)).join(' '));
+  pruefe('Nach drei vollen Treffern ist der Fund noch lange nicht zerbrochen', drei.every((z) => z > 0.68), drei.map((z) => z.toFixed(2)).join(' '));
+
+  // Abtrag je Sekunde auf frischer Fläche, dazu der Vergleich mit dem Meissel
+  const rate = {};
+  for (const art of ['schaber', 'nadel', 'pinsel']) {
+    const b = neu('rate', { erster: true }); let m = 0;
+    for (let i = 0; i < 90; i++) { const h = b.strahl([-20 + 14 * Math.sin(i * 0.2), 200, -30 + 6 * Math.cos(i * 0.13)], [0, -1, 0]), e = b.trage(h.p, 1 / 45, 80, art, h.n); if (e) m += e.menge; }
+    rate[art] = m / 2;
+  }
+  const s = D.schlagwerte(1), voll = D.volumen(s.E, D.WERTE.gips, 0) * 1000 * s.mehr;
+  pruefe('Schaber trägt spürbar ab, bleibt aber langsamer als der Meissel', rate.schaber > 180 && rate.schaber < voll / 2.5 && rate.pinsel < 20, `mm³/s: Schaber ${rate.schaber.toFixed(0)}, Nadel ${rate.nadel.toFixed(0)}, Pinsel ${rate.pinsel.toFixed(0)}, voller Schlag ${voll.toFixed(0)} mm³`);
+
+  // Der Blasebalg räumt den Staub nach einem Schlag weg, ohne festen Gips anzurühren
+  const b = neu('balg', { erster: true }), h = b.strahl([-20, 200, -30], [0, -1, 0]); b.schlag(h.p, h.n, [0, -1, 0], 1, [0, 0, 1]);
+  const staub = () => { let n = 0; for (let i = 0; i < b.mat.length; i++) if (b.mat[i] === D.STAUB) n += b.dichte[i] / 255; return n; }, vor = staub();
+  let fest = 0; for (let i = 0; i < b.mat.length; i++) if (!b.mat[i]) fest += b.dichte[i];
+  const t = Date.now(); for (let i = 0; i < 4; i++) b.blase(h.p); const ms = (Date.now() - t) / 4;
+  let danach = 0; for (let i = 0; i < b.mat.length; i++) if (!b.mat[i]) danach += b.dichte[i];
+  pruefe('Blasebalg räumt den Staub weg, festen Gips nicht', vor > 60 && staub() < vor * 0.35 && danach === fest, `${vor.toFixed(0)} → ${staub().toFixed(0)} mm³, ${ms.toFixed(1)} ms je Stoss`);
+
+  // Ganzer Block nur mit schonenden Werkzeugen
+  const p = [0, 1].map((i) => partie('partie' + i, 3)), z = p.flatMap((x) => x.zustand), zeit = p.reduce((a, x) => a + x.pinselzeit, 0) / p.length;
+  pruefe('Nur schonende Werkzeuge: jeder Fund makellos und frei', z.every((x) => x === 1) && p.every((x) => x.frei.every((f) => f >= D.WERTE.bergenSicher)), `${zeit.toFixed(0)} s Arbeit je Block, kleinster freier Anteil ${Math.min(...p.flatMap((x) => x.frei)).toFixed(2)}`);
+};
+
 /* Spielt einen Block mit einfachen Strategien durch: grob, vorsichtig.
    Prüft, ob Können belohnt wird und die Dauer zum Konzept passt.
-   stil: 0 grob (immer volle Kraft), 1 normal, 2 vorsichtig */
+   stil: 0 grob (immer volle Kraft), 1 normal, 2 vorsichtig, 3 nur Schaber, Nadel, Pinsel und Blasebalg */
 function partie(saat, stil) {
   const b = neu(saat), z = D.zufall('p' + saat); let schlaege = 0, pinselzeit = 0;
   const oben = (x, zz) => b.strahl([x, 200, zz], [0, -1, 0]);
@@ -139,13 +186,21 @@ function partie(saat, stil) {
         if (hoehe > hoch) { hoch = hoehe; ziel = h; }
       }
       const nah = ziel ? b.abstand(f, ziel.p) : 0;
-      if (ziel && nah > 3.2) {
-        const kraft = [1, nah > 9 ? 1 : 0, nah > 20 ? 1 : nah > 12 ? 0.5 : 0][stil];
-        const s = b.schlag(ziel.p, ziel.n, [0.25, -0.968, 0], kraft); schlaege++;
+      if (stil === 3) {
+        if (!ziel) ziel = oben(f.ort[0], f.ort[2]);
+        const art = nah > 2.6 ? 'schaber' : 'nadel';
+        for (let i = 0; i < 15; i++) {
+          const w = z() * 6.283, a = Math.sqrt(z()) * (art === 'nadel' ? r : 7), m = art === 'nadel' ? f.ort : ziel.p, h = oben(m[0] + Math.cos(w) * a, m[2] + Math.sin(w) * a);
+          if (h) b.trage(h.p, 1 / 30, 80, art, h.n); pinselzeit += 1 / 30;
+        }
+        if (runde % 6 === 0) { b.blase(ziel.p); pinselzeit += 0.35; }
+      } else if (ziel && nah > 3.2) {
+        const kraft = [1, nah > 5 ? 1 : 0.6, nah > 20 ? 1 : nah > 12 ? 0.6 : 0.2][stil];
+        const s = b.schlag(ziel.p, ziel.n, [0.25, -0.968, 0], kraft, [0, 0, 1]); schlaege++;
         if (!s) break;
       } else for (let i = 0; i < 20; i++) {
         const w = z() * 6.283, a = Math.sqrt(z()) * r, h = oben(f.ort[0] + Math.cos(w) * a, f.ort[2] + Math.sin(w) * a);
-        if (h) b.pinsel(h.p, 1 / 30, 80); pinselzeit += 1 / 30;
+        if (h) b.trage(h.p, 1 / 30, 80, 'pinsel', h.n); pinselzeit += 1 / 30;
       }
       f.frei = b.messeFrei(f);
     }
@@ -160,7 +215,8 @@ gruppen.spiel = () => {
     erg[v] = { z: mittel(p.map((x) => mittel(x.zustand))), s: mittel(p.map((x) => x.schlaege)), t: mittel(p.map((x) => x.pinselzeit)), f: Math.min(...p.map((x) => Math.min(...x.frei))), best: Math.max(...p.map((x) => Math.max(...x.zustand))) };
     console.log('  ' + ['grob', 'normal', 'vorsichtig'][v] + `: Zustand ${(erg[v].z * 100).toFixed(0)} %, Schläge ${erg[v].s.toFixed(0)}, Pinselzeit ${erg[v].t.toFixed(0)} s, kleinster freier Anteil ${erg[v].f.toFixed(2)}, bester ${(erg[v].best * 100).toFixed(0)} %`);
   }
-  pruefe('Vorsicht zahlt sich deutlich aus', erg[2].z > erg[1].z + 0.05 && erg[1].z > erg[0].z + 0.2);
+  pruefe('Vorsicht zahlt sich deutlich aus', erg[2].z > erg[1].z + 0.1 && erg[1].z > erg[0].z + 0.06 && erg[2].z > erg[0].z + 0.25);
+  pruefe('Auch grobes Spiel zerbricht die Funde nicht gleich', erg[0].z > 0.5);
   pruefe('90 % sind mit Sorgfalt erreichbar', erg[2].best >= 0.9);
   pruefe('Jeder Fund lässt sich ganz freilegen', erg[2].f >= D.WERTE.bergenSicher);
 };

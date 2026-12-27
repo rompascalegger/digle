@@ -285,11 +285,12 @@
     }
 
     // ---------- Meissel ----------
-    /* p Spitze, n Oberfläche nach aussen, r Schlagrichtung ins Material, kraft 0–1.
-       Löst genau V = k·E/H, erschüttert die Funde und wirbelt Staub auf. */
-    schlag(p, n, r, kraft) {
-      const { E, lambda } = D.schlagwerte(kraft), L = lambda * WERTE.gips.leitung;
-      const V = D.volumen(E, WERTE.gips, 0) * 1000, weite = Math.min(24, Math.ceil(1.15 * Math.cbrt(V) + 4));
+    /* p Spitze, n Oberfläche nach aussen, r Schlagrichtung ins Material, kraft 0–1,
+       schneide = Richtung der Klinge quer zu r (ohne sie wirkt der Schlag punktförmig).
+       Löst genau V = k·E/H mal Zuschlag, erschüttert die Funde und wirbelt Staub auf. */
+    schlag(p, n, r, kraft, schneide) {
+      const { E, lambda, mehr } = D.schlagwerte(kraft), L = lambda * WERTE.gips.leitung, halb = schneide ? WERTE.meissel.klinge : 0, s = schneide || [0, 0, 0];
+      const V = D.volumen(E, WERTE.gips, 0) * 1000 * mehr, weite = Math.min(24, Math.ceil(1.15 * Math.cbrt(V) + 4 + halb * 0.6));
       const X = Math.floor(p[0] + nx / 2), Y = Math.floor(p[1]), Z = Math.floor(p[2] + nz / 2);
       const x0 = Math.max(0, X - weite), x1 = Math.min(nx - 1, X + weite), y0 = Math.max(0, Y - weite), y1 = Math.min(ny - 1, Y + weite), z0 = Math.max(0, Z - weite), z1 = Math.min(nz - 1, Z + weite);
       const kosten = this.kosten || (this.kosten = new Float32Array(49 * 49 * 49));
@@ -299,7 +300,8 @@
         const i = id(x, y, z), d = this.dichte[i];
         if (!d) { kosten[q] = 99; continue; }
         const vx = x + 0.5 - nx / 2 - p[0], vy = y + 0.5 - p[1], vz = z + 0.5 - nz / 2 - p[2];
-        const laengs = vx * r[0] + vy * r[1] + vz * r[2], quer = Math.sqrt(Math.max(0, vx * vx + vy * vy + vz * vz - laengs * laengs));
+        const laengs = vx * r[0] + vy * r[1] + vz * r[2], breit = vx * s[0] + vy * s[1] + vz * s[2], ueber = Math.max(0, Math.abs(breit) - halb);
+        const quer = Math.sqrt(Math.max(0, vx * vx + vy * vy + vz * vz - laengs * laengs - breit * breit) + ueber * ueber);
         const oben = vx * n[0] + vy * n[1] + vz * n[2];
         const la = laengs > 0 ? laengs / 1.35 : laengs / 0.75;
         let c = Math.sqrt(quer * quer + la * la) * (1 + 0.42 * this.bruch[i] / 127);
@@ -328,11 +330,13 @@
       }
       weg /= 255;
 
-      const spitze = [p[0] + r[0] * 1.5, p[1] + r[1] * 1.5, p[2] + r[2] * 1.5], treffer = [];
+      // Es zählt die Stelle der Schneide, die dem Fund am nächsten ist.
+      const treffer = [], stellen = (halb ? [0, -0.8, 0.8] : [0]).map((k) => [0, 1, 2].map((a) => p[a] + r[a] * 1.5 + s[a] * k * halb));
       for (const fund of this.funde) {
         if (fund.geborgen) continue;
-        const d = this.abstand(fund, spitze), dz = D.schaden(E, d, L, fund.S, fund.robust);
-        if (dz > 0.001) treffer.push(this.beschaedige(fund, dz, { wkz: kraft > 0.45 ? 'voll' : 'leicht', d, ort: p, r }));
+        let d = 1e9, ort = p; for (const q of stellen) { const e = this.abstand(fund, q); if (e < d) { d = e; ort = q; } }
+        const dz = D.schaden(E, d, L, fund.S, fund.robust);
+        if (dz > 0.001) treffer.push(this.beschaedige(fund, dz, { wkz: kraft > 0.7 ? 'voll' : 'leicht', d, ort, r }));
       }
       const lose = this.loesen();
       const k = this.staubfall(p, weg * 0.09, 13);
@@ -360,8 +364,8 @@
         s: Math.round(dz * 1000) / 1000, wkz: u.wkz, d: Math.round(u.d * 10) / 10
       };
       this.merke(f, eintrag);
-      // Alle 13 % Verlust bricht am Rand etwas ab, wo er dem Schlag am nächsten ist.
-      const stufe = (z) => Math.floor((1 - z) / 0.13);
+      // Zuerst gibt es nur Kratzer und Risse. Ab 25 % Verlust bricht alle 13 % am Rand etwas ab, wo er dem Schlag am nächsten ist.
+      const stufe = (z) => Math.max(0, Math.floor((1 - z - 0.12) / 0.13));
       if (stufe(f.zustand) > stufe(vorher)) {
         const ra = f.muschel.rand; let b = 1e9, w = 0;
         for (let i = 0; i < ra.length; i += 3) {
@@ -382,26 +386,28 @@
       if (s[k].s < e.s) s[k] = e;
     }
 
-    // ---------- Pinsel ----------
-    /* Kehrt Staub, löst Gelockertes und die letzte Schicht am Fund. Festem Gips tut er fast nichts. */
-    pinsel(p, dt, tempo) {
-      const R = 8, X = Math.floor(p[0] + nx / 2), Y = Math.floor(p[1]), Z = Math.floor(p[2] + nz / 2);
+    // ---------- Schonende Werkzeuge ----------
+    /* Schaber, Nadel und Pinsel tragen Schicht um Schicht ab, was offen liegt. art: Eintrag in WERTE.sanft,
+       tempo in mm/s, n = Oberfläche nach aussen. Ein Fund nimmt dabei nie Schaden. */
+    trage(p, dt, tempo, art, n) {
+      const w = WERTE.sanft[art], R = w.r, X = Math.floor(p[0] + nx / 2), Y = Math.floor(p[1]), Z = Math.floor(p[2] + nz / 2), o = n || [0, 1, 0];
       const x0 = Math.max(0, X - R), x1 = Math.min(nx - 1, X + R), y0 = Math.max(0, Y - R), y1 = Math.min(ny - 1, Y + R), z0 = Math.max(0, Z - R), z1 = Math.min(nz - 1, Z + R);
-      const zug = dt * (0.35 + 0.65 * klemm(tempo / 60, 0, 1)) * 255, weg = this.wegliste || (this.wegliste = []);
+      const zug = dt * (w.ruhe + (1 - w.ruhe) * klemm(tempo / 60, 0, 1)) * 255, weg = this.wegliste || (this.wegliste = []);
       weg.length = 0;
       let staub = 0, menge = 0;
-      const offen = (x, y, z) => x < 0 || z < 0 || x >= nx || z >= nz || y >= ny || (y >= 0 && this.dichte[id(x, y, z)] < 96 && !this.fundzelle[id(x, y, z)]);
       for (let z = z0; z <= z1; z++) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
         const i = id(x, y, z), d = this.dichte[i]; if (!d) continue;
-        const e = ((x + 0.5 - nx / 2 - p[0]) ** 2 + (y + 0.5 - p[1]) ** 2 + (z + 0.5 - nz / 2 - p[2]) ** 2) / (R * R);
+        const vx = x + 0.5 - nx / 2 - p[0], vy = y + 0.5 - p[1], vz = z + 0.5 - nz / 2 - p[2], e = (vx * vx + vy * vy + vz * vz) / (R * R);
         if (e > 1) continue;
         const m = this.mat[i], nah = this.fern[i] / 8;
-        let rate = 0.05;                               // Anteil je Sekunde in festem Gips
-        if (m === STAUB) rate = 14; else {
-          rate += 2.6 * (m / LOCKER);
-          if (nah < 2.2) rate += 2.4 * klemm((2.4 - nah) / 1.4, 0, 1);
+        let rate = w.staub;
+        if (m !== STAUB) {
+          if (nah < w.rest) continue;
+          rate = w.fest + (w.locker - w.fest) * m / LOCKER;
+          if (nah < 2.2) rate += w.nah * klemm((2.4 - nah) / 1.4, 0, 1);
+          if (w.eben) rate *= klemm(0.55 + (vx * o[0] + vy * o[1] + vz * o[2]) / 3.5, 0.1, 1.7);
         }
-        if (!(offen(x, y + 1, z) || offen(x + 1, y, z) || offen(x - 1, y, z) || offen(x, y, z + 1) || offen(x, y, z - 1) || offen(x, y - 1, z))) continue;
+        if (!this.offen(x, y, z)) continue;
         weg.push(i, rate * zug * (1 - e * 0.8));
       }
       for (let k = 0; k < weg.length; k += 2) {
@@ -415,6 +421,29 @@
       }
       if (!menge) return null;
       return { menge: menge / 255, staub: staub / 255, kasten: [x0, y0, z0, x1, y1, z1] };
+    }
+    // Liegt an der Zelle mindestens eine Seite frei?
+    offen(x, y, z) {
+      const luft = (a, b, c) => a < 0 || c < 0 || a >= nx || c >= nz || b >= ny || (b >= 0 && this.dichte[id(a, b, c)] < 96 && !this.fundzelle[id(a, b, c)]);
+      return luft(x, y + 1, z) || luft(x + 1, y, z) || luft(x - 1, y, z) || luft(x, y, z + 1) || luft(x, y, z - 1) || luft(x, y - 1, z);
+    }
+    /* Ein Stoss aus dem Blasebalg: Staub fliegt ganz weg, Gelockertes und die mürbe Schicht am Fund zum Teil. */
+    blase(p) {
+      const R = WERTE.balg.r, X = Math.floor(p[0] + nx / 2), Y = Math.floor(p[1]), Z = Math.floor(p[2] + nz / 2);
+      const x0 = Math.max(0, X - R), x1 = Math.min(nx - 1, X + R), y0 = Math.max(0, Y - R), y1 = Math.min(ny - 1, Y + R), z0 = Math.max(0, Z - R), z1 = Math.min(nz - 1, Z + R), weg = [];
+      let menge = 0, staub = 0;
+      for (let z = z0; z <= z1; z++) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        const i = id(x, y, z), d = this.dichte[i], m = this.mat[i]; if (!d || !m) continue;
+        const e = ((x + 0.5 - nx / 2 - p[0]) ** 2 + (y + 0.5 - p[1]) ** 2 + (z + 0.5 - nz / 2 - p[2]) ** 2) / (R * R); if (e > 1) continue;
+        if (m === STAUB) weg.push(i, 255 * 1.6 * (1 - e * 0.75));
+        else if (m > LOCKER * 0.3 && this.offen(x, y, z)) weg.push(i, 255 * (0.6 * m / LOCKER + (this.fern[i] < 18 ? 0.35 : 0)) * (1 - e));
+      }
+      for (let k = 0; k < weg.length; k += 2) {
+        const i = weg[k], alt = this.dichte[i], neu = Math.max(0, Math.round(alt - weg[k + 1]));
+        this.dichte[i] = neu < 34 ? 0 : neu; menge += alt - this.dichte[i]; if (this.mat[i] === STAUB) staub += alt - this.dichte[i];
+        if (!this.dichte[i]) this.mat[i] = 0;
+      }
+      return menge ? { menge: menge / 255, staub: staub / 255, kasten: [x0, y0, z0, x1, y1, z1] } : null;
     }
 
     // ---------- Staub, der liegen bleibt ----------

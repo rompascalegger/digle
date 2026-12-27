@@ -11,24 +11,39 @@
     gips: {
       haerte: 1,
       beta: 1.4,              // wie stark Wasser aufweicht (Wasser kommt mit Stufe 2)
-      leitung: 0.35           // Gips bröselt und schluckt Erschütterung; Sandstein = 1
+      leitung: 0.6           // Gips bröselt und schluckt Erschütterung; Sandstein = 1
     },
-    meissel: { eLeicht: 4, eVoll: 12, lLeicht: 10, lVoll: 30 },   // Konzepttabelle, λ in mm
+    meissel: {
+      eLeicht: 4, eVoll: 12, lLeicht: 10, lVoll: 30,   // Konzepttabelle, λ in mm
+      mehrLeicht: 1, mehrVoll: 1.9,                    // breite Klinge: Kräftige Schläge lösen überproportional viel
+      klinge: 6                                        // halbe Breite der Schneide in mm
+    },
+    /* Schonende Werkzeuge. r = Reichweite in mm, die übrigen Werte sind Abtrag in mm je Sekunde nach Material.
+       nah = Zuschlag dicht am Fund, rest = Schicht, die am Fund stehen bleibt, eben = 1: Buckel zuerst,
+       ruhe = Wirkung ohne Bewegung. Sie rufen nie beschaedige() auf. */
+    sanft: {
+      pinsel: { r: 8, fest: 0.05, locker: 2.6, staub: 14, nah: 2.4, rest: 0, eben: 0, ruhe: 0.35 },
+      schaber: { r: 9, fest: 6, locker: 9, staub: 6, nah: 0, rest: 0.8, eben: 1, ruhe: 0.3 },
+      nadel: { r: 4, fest: 6, locker: 9, staub: 9, nah: 7, rest: 0, eben: 0, ruhe: 1 }
+    },
+    balg: { r: 21 },
     ausholen: 0.85,           // Sekunden bis zur vollen Kraft
     kruste: 1.5,              // mm am Fund, die der Meissel stehen lässt
     bergenSicher: 0.75,       // ab diesem freien Anteil löst sich ein Fund schadlos
     bergenZug: 0.85,          // Sekunden ziehen
-    bruchFaktor: 1.15,        // Schaden je fehlendem freien Anteil beim zu frühen Ziehen
+    bruchFaktor: 0.7,         // Schaden je fehlendem freien Anteil beim zu frühen Ziehen
     zustandMin: 0.04
   };
 
-  // S = Belastungsgrenze, R = Robustheit, groesse = längste Seite, hoehe = grobe Bauhöhe
+  /* S = Belastungsgrenze, R = Robustheit, groesse = längste Seite, hoehe = grobe Bauhöhe.
+     Ein leichter Schlag hat Energie 4, ein voller 12: Alles unter S prallt an der Schale ab, auch direkt darauf.
+     Der stärkste mögliche Treffer kostet (12 − S) / R, also 8 bis 10 %. */
   const ARTEN = {
-    kamm:   { S: 2, R: 72, groesse: 31, hoehe: 11, hinweis: 'gerippt' },
-    herz:   { S: 2, R: 96, groesse: 27, hoehe: 12, hinweis: 'gerippt' },
-    turban: { S: 2, R: 115, groesse: 25, hoehe: 20, hinweis: 'gewunden' },
-    turm:   { S: 2, R: 78, groesse: 36, hoehe: 12, hinweis: 'gewunden' },
-    kauri:  { S: 2, R: 125, groesse: 27, hoehe: 12, hinweis: 'glatt' }
+    kamm:   { S: 6, R: 60, groesse: 31, hoehe: 11, hinweis: 'gerippt' },
+    herz:   { S: 7, R: 55, groesse: 27, hoehe: 12, hinweis: 'gerippt' },
+    turban: { S: 7.5, R: 55, groesse: 25, hoehe: 20, hinweis: 'gewunden' },
+    turm:   { S: 6.2, R: 62, groesse: 36, hoehe: 12, hinweis: 'gewunden' },
+    kauri:  { S: 8, R: 52, groesse: 27, hoehe: 12, hinweis: 'glatt' }
   };
   const ARTLISTE = Object.keys(ARTEN);
   const FARBEN = 3;                                    // Farbvarianten je Art
@@ -67,12 +82,16 @@
   // W = B · Z^1,5 · (1 + D/2)
   function wert(B, Z, dok) { return B * Math.pow(Z, 1.5) * (1 + dok / 2); }
 
+  // Bis zu diesem Ausholen hält jede Schale einen Schlag schadlos aus.
+  const schonKraft = Math.log(Math.min(...ARTLISTE.map((a) => ARTEN[a].S)) / WERTE.meissel.eLeicht) / Math.log(WERTE.meissel.eVoll / WERTE.meissel.eLeicht);
+
   // Ausholen a von 0 (leichter Schlag) bis 1 (voller Schlag)
   function schlagwerte(a) {
     const m = WERTE.meissel, t = Math.min(1, Math.max(0, a));
     return {
       E: m.eLeicht * Math.pow(m.eVoll / m.eLeicht, t),
-      lambda: m.lLeicht * Math.pow(m.lVoll / m.lLeicht, t)
+      lambda: m.lLeicht * Math.pow(m.lVoll / m.lLeicht, t),
+      mehr: m.mehrLeicht + (m.mehrVoll - m.mehrLeicht) * t
     };
   }
 
@@ -153,6 +172,14 @@
     return Math.round((Date.UTC(j, m - 1, d) - TAG_EINS) / 86400000) + 1;
   }
 
+  // Tage in Folge bis heute, an denen mindestens ein Fund geborgen wurde. Wer heute noch nicht gespielt hat,
+  // behält die Serie von gestern.
+  function serie(tage, heute) {
+    const [j, m, d] = heute.split('-').map(Number), zaehlt = (k) => { const e = tage[tag(new Date(j, m - 1, d - k))]; return !!e && e.z.length > 0; };
+    let n = 0; for (let k = tage[heute] ? 0 : 1; zaehlt(k); k++) n++;
+    return n;
+  }
+
   // ---------- Nachweis für Stufe 2 ----------
   function nachweis(funde) {
     const arten = new Set(funde.map((f) => f.art));
@@ -162,7 +189,7 @@
 
   Object.assign(D, {
     BLOCK, WERTE, ARTEN, ARTLISTE, FARBEN,
-    streuwert, zufall, volumen, schaden, sichererAbstand, wert, schlagwerte,
-    inhalt, hinweis, tag, tagNummer, nachweis
+    streuwert, zufall, volumen, schaden, sichererAbstand, wert, schlagwerte, schonKraft,
+    inhalt, hinweis, tag, tagNummer, serie, nachweis
   });
 })(globalThis.Digle = globalThis.Digle || {});

@@ -350,6 +350,7 @@
     return aus;
   }
 
+  D.netzbau = { netz, punkt, raster, normalen, rausch };
   const BAU = { kamm, herz, turban, turm, kauri }, lager = {};
   D.muschel = function (art, farbe) {
     const k = art + farbe;

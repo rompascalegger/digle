@@ -1,0 +1,150 @@
+/* Digle – die Szene füllt alles, die Bedienung bleibt am Rand. */
+:root {
+  --nacht: #17110d; --platte: rgba(28, 21, 16, .74); --platte-dicht: #211913; --linie: rgba(236, 219, 188, .17);
+  --gips: #ecdcbd; --leise: #b7a588; --lack: #d2402c; --tuch: #2f6470; --tuch-hell: #7fd8c4; --gold: #ffc873;
+  --schrift: "Avenir Next", "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", system-ui, sans-serif;
+  --rand: max(16px, env(safe-area-inset-left)); --unten: max(16px, env(safe-area-inset-bottom)); --oben: max(14px, env(safe-area-inset-top));
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: var(--nacht); color: var(--gips); font: 400 15px/1.45 var(--schrift); overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
+button, input { font: inherit; color: inherit; }
+button { background: none; border: 0; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; display: block; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--tuch-hell); outline-offset: 3px; }
+.nurleser { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+#buehne { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; outline: none; }
+#buehne.werkzeug { cursor: none; } #buehne.greif { cursor: grab; } #buehne.zieht { cursor: grabbing; } #buehne.waehlt { cursor: pointer; }
+
+#kopf { position: fixed; top: var(--oben); left: var(--rand); right: var(--rand); display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; }
+#kopf > * { pointer-events: auto; }
+#kopf nav { display: flex; gap: 8px; }
+#logo { padding: 8px 6px; margin: -4px 0 0 -4px; color: var(--gips); }
+#logo svg { height: 24px; stroke-width: 3.4; filter: drop-shadow(0 1px 5px rgba(0, 0, 0, .6)); }
+.rund { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: var(--platte); border: 1px solid var(--linie); transition: background .15s, color .15s; }
+.rund svg { width: 21px; height: 21px; }
+.rund:hover { background: rgba(58, 44, 34, .85); }
+.rund .aus { display: none; } .rund.stumm .an { display: none; } .rund.stumm .aus { display: inline; } .rund.stumm { color: var(--leise); }
+
+/* Werkzeugleiste */
+#werkzeuge { position: fixed; left: 50%; bottom: var(--unten); transform: translateX(-50%); display: flex; gap: 4px; padding: 6px; border-radius: 16px; background: var(--platte); border: 1px solid var(--linie); transition: transform .35s cubic-bezier(.3, .8, .3, 1), opacity .25s; }
+#werkzeuge button { position: relative; width: 58px; height: 54px; display: grid; place-items: center; border-radius: 11px; color: var(--leise); transition: background .15s, color .15s; }
+#werkzeuge svg { width: 30px; height: 30px; stroke-width: 1.8; }
+#werkzeuge kbd { position: absolute; right: 7px; bottom: 3px; font: 500 11px/1 var(--schrift); opacity: .6; }
+#werkzeuge button:hover { color: var(--gips); background: rgba(236, 219, 188, .08); }
+#werkzeuge button[aria-pressed="true"] { background: var(--gips); color: #2b2018; }
+#werkzeuge button.ruft:not([aria-pressed="true"]) { color: var(--gips); animation: ruft 1.5s ease-in-out infinite; }
+@keyframes ruft { 50% { background: rgba(127, 216, 196, .4); } }
+
+/* Lampe: Mitte = von oben, Rand = Streiflicht */
+#lampe { position: fixed; left: var(--rand); bottom: var(--unten); width: 84px; height: 84px; border-radius: 50%; background: radial-gradient(circle, rgba(236, 219, 188, .1) 0 24%, transparent 25%), var(--platte); border: 1px solid var(--linie); cursor: grab; touch-action: none; transition: opacity .25s; }
+#lampe i { position: absolute; left: 50%; top: 50%; width: 26px; height: 19px; margin: -9.500px 0 0 -13px; border: 1.6px solid var(--leise); border-radius: 4px; }
+#lampe b { position: absolute; left: 50%; top: 50%; width: 20px; height: 20px; margin: -10px; border-radius: 50%; background: #ffd695; box-shadow: 0 0 16px 5px rgba(255, 193, 110, .5); }
+#lampe:active { cursor: grabbing; }
+
+/* Nur bei Bedienung mit dem Finger */
+#finger { display: none; }
+body.finger #finger.da { display: block; }
+#schlagtaste { position: fixed; right: var(--rand); bottom: calc(var(--unten) + 82px); width: 88px; height: 88px; border-radius: 50%; display: grid; place-items: center; background: rgba(178, 38, 27, .88); border: 1px solid rgba(255, 255, 255, .22); color: #fff3df; touch-action: none; user-select: none; -webkit-user-select: none; }
+#schlagtaste svg { width: 42px; height: 42px; } #schlagtaste i { position: absolute; inset: -7px; border-radius: 50%; background: conic-gradient(var(--farbe, var(--gips)) calc(var(--kraft, 0) * 360deg), transparent 0); -webkit-mask: radial-gradient(closest-side, transparent 92%, #000 93%); mask: radial-gradient(closest-side, transparent 92%, #000 93%); }
+#winkelRegler { position: fixed; left: calc(var(--rand) + 4px); bottom: calc(var(--unten) + 112px); width: 34px; height: 170px; writing-mode: vertical-lr; direction: rtl; accent-color: var(--gips); touch-action: none; }
+body.finger #werkzeuge kbd { display: none; }
+
+/* Kraftring um die Meisselspitze. Der Strich markiert, ab wo ein Schlag schaden kann. */
+#kraftring { position: fixed; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity .12s; pointer-events: none; }
+#kraftring.da { opacity: 1; }
+#kraftring i, #kraftring::after { content: ""; position: absolute; left: -46px; top: -46px; width: 92px; height: 92px; border-radius: 50%; }
+#kraftring i { background: conic-gradient(var(--farbe, var(--tuch-hell)) calc(var(--kraft, 0) * 360deg), rgba(23, 17, 13, .5) 0); -webkit-mask: radial-gradient(closest-side, transparent 85%, #000 86.500% 98%, transparent 99%); mask: radial-gradient(closest-side, transparent 85%, #000 86.500% 98%, transparent 99%); filter: drop-shadow(0 0 3px rgba(0, 0, 0, .5)); }
+#kraftring::after { transform: rotate(calc(var(--grenze, .37) * 360deg)); background: linear-gradient(var(--gips), var(--gips)) 50% 0 / 3px 12px no-repeat; }
+body.finger #kraftring { display: none; }
+
+#geste { position: fixed; left: 50%; bottom: calc(var(--unten) + 92px); transform: translateX(-50%); opacity: 0; transition: opacity .5s; pointer-events: none; }
+#geste.da { opacity: .92; }
+#geste svg { width: 42px; height: 56px; stroke-width: 2; filter: drop-shadow(0 2px 8px rgba(0, 0, 0, .6)); }
+#geste .taste { fill: var(--gips); stroke: none; animation: halten 2.2s infinite; }
+@keyframes halten { 0%, 12% { opacity: 0; } 18%, 62% { opacity: 1; } 68%, 100% { opacity: 0; } }
+body.finger #geste { display: none; }
+
+/* Beschriftung beim Bergen */
+#zettel { position: fixed; left: 50%; bottom: calc(var(--unten) + 14px); transform: translateX(-50%); width: min(430px, calc(100vw - 32px)); text-align: center; padding: 14px 20px 15px; border-radius: 14px; background: var(--platte); border: 1px solid var(--linie); animation: auf .35s cubic-bezier(.2, .8, .3, 1); pointer-events: none; }
+#zettel h2, #stueck h2 { font-size: 21px; font-weight: 600; line-height: 1.2; }
+.neu { color: var(--tuch-hell); font-weight: 600; } .gold { color: var(--gold); }
+#zettel .wert { font-size: clamp(44px, 9vh, 64px); font-weight: 300; line-height: 1.1; font-variant-numeric: tabular-nums; }
+#zettel .nach { visibility: hidden; } #zettel.fertig .nach { visibility: visible; animation: auf .35s cubic-bezier(.2, .8, .3, 1); }
+#zettel.fertig .wert { animation: stempel .42s cubic-bezier(.2, 1.5, .4, 1); } #zettel.fertig:is(.r2, .r3) :is(.wert, .rang) { color: var(--gold); } #zettel .rang { font-size: 17px; font-weight: 600; }
+@keyframes stempel { from { transform: scale(1.38); } }
+/* Sammelreihe der fünf Arten */
+.reihe { display: flex; justify-content: center; gap: 8px; margin: 12px 0 2px; }
+.reihe span { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; border: 1px dashed rgba(236, 219, 188, .3); color: rgba(236, 219, 188, .34); }
+.reihe svg { width: 23px; height: 23px; stroke-width: 1.4; } .reihe .da { border: 1px solid transparent; background: rgba(236, 219, 188, .16); color: var(--gips); }
+.reihe .frisch { background: var(--gold); color: #2b1a0c; } #zettel.fertig .frisch { animation: stempel .5s .25s cubic-bezier(.2, 1.7, .4, 1) backwards; }
+#ergebnis .reihe { margin-top: 18px; } #fuss .reihe { margin-bottom: 12px; }
+.leise { color: var(--leise); }
+@keyframes auf { from { opacity: 0; translate: 0 12px; } }
+
+/* Auswertung: drei Spalten unter den drei Muscheln */
+#ergebnis { position: fixed; left: 0; right: 0; bottom: 0; padding: 26px var(--rand) var(--unten); background: linear-gradient(transparent, rgba(18, 13, 10, .86) 34%); animation: auf .5s; }
+#ergebnis .drei { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; width: min(1000px, 100%); margin: 0 auto; text-align: center; }
+#ergebnis .zahl { font-size: clamp(30px, 5vw, 46px); font-weight: 300; line-height: 1.05; font-variant-numeric: tabular-nums; }
+#ergebnis .zahl small { font-size: .5em; margin-left: .12em; }
+#ergebnis h3 { font-size: 15px; font-weight: 600; margin-bottom: 2px; }
+#ergebnis .leise { font-size: 13.500px; line-height: 1.35; text-wrap: balance; }
+#ergebnis .unter { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px 14px; margin-top: 20px; }
+#ergebnis h1 { font-size: 16px; font-weight: 600; }
+.taste { min-height: 44px; padding: 10px 20px; border-radius: 11px; background: rgba(236, 219, 188, .12); border: 1px solid var(--linie); font-weight: 600; transition: background .15s; }
+button.taste:hover { background: rgba(236, 219, 188, .22); }
+.taste.voll { background: var(--gips); border-color: transparent; color: #2b2018; } button.taste.voll:hover { background: #fff0d2; }
+.taste.rot { background: #a42a1d; border-color: transparent; color: #fff1e4; } button.taste.rot:hover { background: #bd3424; }
+
+/* Vitrine */
+#stueck { position: fixed; left: 50%; bottom: var(--unten); transform: translateX(-50%); width: min(520px, calc(100vw - 24px)); max-height: 42vh; overflow: auto; padding: 16px 20px; border-radius: 16px; background: var(--platte); border: 1px solid var(--linie); animation: auf .35s; }
+#stueck .kopfzeile { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; }
+#stueck .kopfzeile b { font-size: 21px; font-weight: 400; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#stueck ul { list-style: none; padding: 0; margin: 8px 0 0; font-size: 14px; } #stueck li { display: flex; justify-content: space-between; gap: 16px; padding: 4px 0; border-top: 1px solid var(--linie); } #stueck li span:last-child { font-variant-numeric: tabular-nums; white-space: nowrap; }
+#stueck .unter { display: flex; align-items: center; gap: 8px; margin-top: 14px; } #stueck .unter .taste:last-child { margin-left: auto; }
+#fuss { position: fixed; left: 0; right: 0; bottom: var(--unten); padding: 0 var(--rand); text-align: center; }
+#fuss p { max-width: 520px; margin: 0 auto 12px; text-wrap: balance; text-shadow: 0 1px 8px #000; }
+
+/* Karten */
+dialog { color-scheme: dark; margin: auto; border: 1px solid var(--linie); border-radius: 20px; padding: 24px; width: min(460px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; background: var(--platte-dicht); color: var(--gips); box-shadow: 0 30px 80px rgba(0, 0, 0, .55); }
+dialog.breit { width: min(760px, calc(100vw - 24px)); }
+dialog::backdrop { background: rgba(10, 7, 5, .55); }
+dialog[open] { animation: auf .28s cubic-bezier(.2, .8, .3, 1); }
+dialog h2 { font-size: 23px; font-weight: 600; line-height: 1.2; margin-bottom: 16px; padding-right: 44px; text-wrap: balance; }
+dialog .zu { position: absolute; top: 16px; right: 16px; width: 40px; height: 40px; }
+dialog p + p { margin-top: 8px; }
+.wahl { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.wahl button { text-align: left; border-radius: 14px; padding: 16px; background: #d9c7a3; color: #30241a; display: flex; flex-direction: column; gap: 3px; min-height: 148px; border: 3px solid transparent; transition: transform .15s, background .15s; }
+.wahl button:hover:not(:disabled) { transform: translateY(-3px); background: #e8d8b6; }
+.wahl button b { font-size: 18px; line-height: 1.2; } .wahl button span { font-size: 14px; line-height: 1.35; color: #594733; } .wahl button .hin { margin-top: auto; padding-top: 12px; color: #30241a; font-weight: 600; }
+.wahl .tag { background: var(--tuch); color: #f4ead5; } .wahl .tag:hover:not(:disabled) { background: #3a7885; } .wahl .tag span { color: #cfe0df; } .wahl .tag .hin { color: #f4ead5; } .wahl .tag .glut { color: var(--gold); font-weight: 600; }
+.wahl button:disabled { cursor: default; background: #2a343399; color: var(--leise); } .wahl button:disabled span { color: var(--leise); }
+.zeile { display: flex; align-items: center; justify-content: space-between; gap: 18px; min-height: 48px; border-top: 1px solid var(--linie); padding: 6px 0; } .zeile:first-of-type { border-top: 0; }
+.zeile input[type=range] { width: 150px; accent-color: var(--gips); } .zeile input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--gips); }
+select { font: inherit; color: var(--gips); background: #35291f; border: 1px solid var(--linie); border-radius: 9px; padding: 8px 10px; max-width: 220px; }
+.stapel { display: grid; gap: 9px; margin-top: 18px; } .stapel .taste { width: 100%; }
+.paar { display: flex; gap: 10px; margin-top: 20px; flex-wrap: wrap; } .paar .taste { flex: 1 1 150px; }
+dialog dl { display: grid; grid-template-columns: auto 1fr; gap: 9px 18px; } dialog dt { font-weight: 600; } dialog dd { margin: 0; color: #d3c3a5; }
+dialog a { color: var(--tuch-hell); } dialog textarea { width: 100%; height: 130px; margin-top: 12px; background: #17110d; color: var(--gips); border: 1px solid var(--linie); border-radius: 10px; padding: 10px; font: inherit; }
+
+#melder { width: max-content; max-width: min(460px, calc(100vw - 32px)); text-align: center; text-wrap: balance; position: fixed; left: 50%; top: calc(var(--oben) + 60px); transform: translateX(-50%); padding: 9px 16px; border-radius: 10px; background: var(--gips); color: #2b2018; font-weight: 600; opacity: 0; transition: opacity .25s; pointer-events: none; }
+#melder.da { opacity: 1; }
+.fehler { position: fixed; inset: 0; display: grid; place-items: center; padding: 30px; text-align: center; } .fehler p { max-width: 440px; font-size: 17px; }
+
+/* Während gezeigt, ausgewertet oder die Vitrine offen ist, tritt die Bedienung zurück. */
+body:not([data-ansicht="graben"]) :is(#werkzeuge, #lampe, #finger) { opacity: 0; pointer-events: none; visibility: hidden; }
+body[data-ansicht="zeigen"] #werkzeuge { transform: translate(-50%, 90px); }
+
+/* Schmal: Die Leiste nimmt die ganze Breite, die Lampe rückt darüber. */
+@media (max-width: 720px) {
+  #werkzeuge { left: var(--rand); right: var(--rand); transform: none; gap: 2px; padding: 5px; justify-content: space-between; } #werkzeuge button { flex: 1 1 0; width: auto; min-width: 0; height: 52px; } #werkzeuge svg { width: 28px; height: 28px; }
+  body[data-ansicht="zeigen"] #werkzeuge { transform: translateY(90px); }
+  #lampe { bottom: calc(var(--unten) + 78px); } #winkelRegler { bottom: calc(var(--unten) + 160px); }
+}
+@media (max-width: 620px) {
+  #lampe { width: 66px; height: 66px; } #ergebnis .leise { font-size: 12.500px; } #ergebnis h3 { font-size: 13.500px; } #ergebnis .drei { gap: 8px; } dialog { padding: 20px; } .wahl { gap: 10px; } .wahl button { min-height: 116px; padding: 14px 16px; }
+  #ergebnis .unter { margin-top: 14px; gap: 6px 10px; } #ergebnis .unter :is(h1, span) { flex: 1 0 100%; text-align: center; } #ergebnis .unter .taste { flex: 1 1 auto; margin-top: 6px; padding-left: 12px; padding-right: 12px; }
+}
+@media (max-height: 460px) { #winkelRegler { height: 110px; } #schlagtaste { width: 74px; height: 74px; bottom: calc(var(--unten) + 70px); } }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: .01s !important; transition-duration: .01s !important; } #geste .taste, #werkzeuge button.ruft { animation: none !important; } #werkzeuge button.ruft { box-shadow: inset 0 0 0 2px var(--tuch-hell); } }
