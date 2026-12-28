@@ -402,7 +402,13 @@
     alb = mix(alb, uStaubF*.92, bed); rau = mix(rau,.95,bed);
     vec3 f = beleuchte(P, N, alb, rau, met*(1.-bed), ao, durch*(1.-bed)) + glut*(1.-bed)*mix(.35,1.,ao);
     // Lichtband, das einmal über einen frisch entdeckten oder gelösten Fund läuft
-    if (uGlimmer >= 0.) f += vec3(1.,.74,.36)*exp(-hoch2((dot(vL,vec3(.62,.5,.6))-mix(-26.,26.,uGlimmer))/3.6))*(1.-.6*bed)*1.7;
+    if (uGlimmer >= 0.) {
+      float weite = 26., breit = 3.6, kraft = 1.7;
+      #ifdef STEIN
+      if (uBlank > .5) { weite = 13.; breit = 1.1; kraft = .7; }
+      #endif
+      f += vec3(1.,.74,.36)*exp(-hoch2((dot(vL,vec3(.62,.5,.6))-mix(-weite,weite,uGlimmer))/breit))*(1.-.6*bed)*kraft;
+    }
     f += vec3(1.,.8,.5)*uSchein*pow(clamp(1.-dot(N,normalize(uAuge-P)),0.,1.),2.5)*.55;
     schluss(f, P);
   }
@@ -412,7 +418,11 @@
   /* Geschliffener Edelstein: Der Blickstrahl läuft gebrochen durch den Stein, spiegelt sich an den Facetten und tritt
      für Rot, Grün und Blau in leicht andere Richtungen aus. Ebenen in Steinkoordinaten, mm. */
   uniform mat4 uModell; uniform vec4 uEb[112]; uniform vec4 uMatt[28]; uniform int uEbN, uZweiArt, uEinN, uSpruenge, uMehr; uniform vec2 uBrech; uniform vec3 uAbs, uAbs2; uniform vec4 uEin[8]; uniform float uGeist, uSchein, uNadeln, uGlimmer;
+  // uKante: Farbe und Stärke der Kanten an den Facetten, die gerade geschliffen werden. uNass: Wasserfilm, uWisch: die Politur wandert als Front, uMass: halbe Grösse
+  uniform vec4 uKante; uniform float uNass, uWisch, uMass;
   float mattVon(int i){ return uMatt[i>>2][i&3]; }
+  // Rauschen mit eigener Verkleinerung: Ohne Ableitungen darf der Grafiktreiber den matten Zweig überspringen
+  vec4 RL(vec3 p, float stufe){ return textureLod(uRausch, p, max(stufe,0.)); }
   // Licht beim Juwelier: dunkler Raum, helle Flächen oben, viele kleine Lampen für das Feuer
   vec3 saal(vec3 w){
     float h = w.y; vec3 c = mix(uUm[2]*.22, uUm[3]*.30, smoothstep(-.3,.75,h));
@@ -420,7 +430,11 @@
     c += vec3(.82,.92,1.08)*1.25*smoothstep(.18,.24,h)*smoothstep(.02,-.04,abs(w.x+.62)-.13)*step(w.z,.75);
     c += vec3(1.,.95,.9)*.7*smoothstep(.12,.2,h)*smoothstep(.03,-.03,abs(w.z-.72)-.10);
     vec3 L = richte(uLampe-uModell[3].xyz); c += uLampeFarbe*(9.*smoothstep(.9925,.997,dot(w,L)));
-    for (int i=0;i<12;i++){ float a = float(i)*2.39996+.4, y = .30+.6*fract(float(i)*.618), r = sqrt(1.-y*y); c += vec3(19.,18.,16.8)*smoothstep(.9966,.9988,dot(w,vec3(cos(a)*r,y,sin(a)*r))); }
+    // Lämpchen in einem Gitter über dem Stein: verschieden gross, warm und kühl, jedes funkelt in seinem Takt
+    if (h > .10) {
+      vec2 q = w.xz/(1.+h)*4.6+vec2(.37,.21), id = floor(q); uvec2 u = uvec2(ivec2(id)+64); uint n = u.x*73856093u^u.y*19349663u; n = (n^(n>>13))*1274126177u; n ^= n>>16; vec3 z = vec3(n&1023u,(n>>10)&1023u,(n>>20)&1023u)/1023.;
+      float gr = .07+.11*z.x*z.x, l = distance(fract(q),.24+.52*z.yz); c += mix(vec3(24.,19.5,14.),vec3(17.,20.,25.),z.z)*step(.46,z.y)*smoothstep(gr,gr*.55,l)*(.72+.28*sin(uZeit*(1.4+2.2*z.x)+z.z*40.))*smoothstep(.10,.2,h);
+    }
     return c;
   }
   // Goldene Rutilnadeln: feste Strecken im Stein. Rückgabe Deckung und Helligkeit
@@ -430,18 +444,18 @@
       vec3 n = cross(d,r); float l = max(dot(n,n),1e-4), ab = abs(dot(a-p,n))/sqrt(l), s = dot(cross(a-p,r),n)/l; float g = smoothstep(.13,.05,ab)*step(0.,s)*step(s,t); da = max(da,g); hell += g*(.5+.5*abs(z.y*2.)); }
     return vec2(da,min(hell,1.));
   }
-  vec3 lichtweg(vec3 o, vec3 V, vec3 N, mat3 M3){
+  vec3 lichtweg(vec3 o, vec3 V, vec3 N, mat3 M3, int spruenge){
     float nv = clamp(dot(N,V),0.,1.), F0 = hoch2((uBrech.x-1.)/(uBrech.x+1.)), F = F0+(1.-F0)*pow(1.-nv,5.); vec3 bild = vec3(0.), k3 = vec3(1.);
     vec3 nf = vec3(uBrech.x-uBrech.y*.5, uBrech.x, uBrech.x+uBrech.y*.5);
       vec3 d = refract(-V,N,1./uBrech.x), p = o; bild = F*saal(M3*reflect(-V,N)); k3 = vec3(1.-F); float weg = 0.;
-      for (int r=0;r<uSpruenge;r++){
+      for (int r=0;r<spruenge;r++){
         float t = 1e9; int j = 0; for (int i=0;i<uEbN;i++){ float a = dot(uEb[i].xyz,d); if (a > 1e-5) { float s = (uEb[i].w-dot(uEb[i].xyz,p))/a; if (s < t) { t = s; j = i; } } }
         t = max(t,0.); vec3 q = p+d*t, ab = uAbs;
         if (uZweiArt == 1) ab = mix(uAbs,uAbs2,smoothstep(-1.4,1.4,p.x+d.x*t*.5)); else if (uZweiArt == 2) ab = mix(uAbs,uAbs2,hoch2(d.x)*.85); else if (uZweiArt == 3) ab = mix(uAbs2,uAbs,smoothstep(.45,.62,length((p+d*t*.5).xz)/uEin[0].w));
         k3 *= exp(-ab*t);
         if (uZweiArt < 3 && uNadeln < .5) for (int i=0;i<uEinN;i++){ vec3 z = uEin[i].xyz-p; float s = clamp(dot(z,d),0.,t), l = distance(z,d*s); float g = smoothstep(uEin[i].w,uEin[i].w*.35,l+(R((p+d*s)/2.3).a-.5)*uEin[i].w*1.5); bild += k3*g*.05; k3 *= 1.-.62*g; }
         if (uNadeln > .5 && r < 3) { vec2 g = nadeln(p,d,t); bild += k3*g.x*vec3(1.25,.70,.20)*(.35+.65*g.y); k3 *= 1.-.85*g.x; }
-        vec3 e = uEb[j].xyz; float c = dot(e,d), mj = mattVon(j); mj -= 2.*step(1.5,mj);
+        vec3 e = uEb[j].xyz; float c = dot(e,d), mj = mod(mattVon(j),2.);
         if (mj > .02) { bild += k3*mj*(.30+.25*max((M3*e).y,0.)); k3 *= 1.-.72*mj; }
         vec3 z = 1.-nf*nf*(1.-c*c), fr = vec3(1.);
         for (int f=0;f<3;f++) if (z[f] > 0.) { float ct = sqrt(z[f]), rs = (nf[f]*c-ct)/(nf[f]*c+ct), rp = (c-nf[f]*ct)/(c+nf[f]*ct); fr[f] = (rs*rs+rp*rp)*.5; vec3 a = d*nf[f]+e*(ct-nf[f]*c); bild[f] += k3[f]*(1.-fr[f])*saal(M3*a)[f]; }
@@ -452,30 +466,58 @@
   void main(){
     mat3 M3 = mat3(uModell); vec3 P = vP, o = vL, V = richte(transpose(M3)*(uAuge-uModell[3].xyz)-o), A = vec3(0.); int w = 0; float nah = -1e9, zweit = -1e9;
     for (int i=0;i<uEbN;i++){ float q = dot(uEb[i].xyz,o)-uEb[i].w; if (q > nah) { zweit = nah; nah = q; w = i; } else if (q > zweit) zweit = q; }
-    vec3 N = uEb[w].xyz; float ma = mattVon(w), an = step(1.5,ma); ma -= 2.*an;
+    vec3 N = uEb[w].xyz; float ma = mattVon(w), an = step(1.5,ma)*.45+step(3.5,ma)*.55; ma = mod(ma,2.);
     if (uGeist > .5) {                                 // Umriss des Rohsteins beim Planen
       float k = -zweit, fw = fwidth(k), linie = 1.-smoothstep(.04,.10+fw*1.3,k), rand = pow(1.-abs(dot(N,V)),2.5);
-      if (uEbN == 0) { linie = 0.; float q = 1.-abs(dot(richte(vN),richte(uAuge-vP))); rand = 2.6*pow(q,2.2)+.25; }
+      if (uEbN == 0) { linie = 0.; float q = max(1.-abs(dot(richte(vN),richte(uAuge-vP))),0.); rand = 2.6*pow(q,2.2)+.25; }
       vec3 f = mix(vec3(.75,.86,1.),exp(-uAbs*9.),.5); aus = vec4(f*(linie*(gl_FrontFacing?.36:.13)+rand*.10+.012)*uGeist,0.); return;
     }
     vec3 bild = vec3(0.); float nv = clamp(dot(N,V),0.,1.);
-    if (ma < .98) { vec3 dx = dFdx(vL), dy = dFdy(vL); for (int m=0;m<uMehr;m++) { vec2 v = uMehr < 2 ? vec2(0.) : vec2(float(m&1)-.5+(float(m>>1)-.5)*.35,float(m>>1)-.5-(float(m&1)-.5)*.35)*.62; bild += lichtweg(o+dx*v.x+dy*v.y,V,N,M3); } bild /= float(uMehr); }
+    vec3 dx = dFdx(vL), dy = dFdy(vL), Vw = richte(uAuge-P); float pix = length(dx)+length(dy), front = 0., st = log2(max(pix,1e-4)*32.), rz = length(vec2(dFdx(zweit),dFdy(zweit)));
+    #ifdef MATT
+    // Beim Polieren wandert eine Front über die Facette: davor matt, dahinter blank, dazwischen Schaum vom Poliermittel
+    if (uWisch > .5 && ma > .001 && ma < .999) {
+      vec3 t = richte(cross(N,vec3(.31,.74,.60))); float feld = .5+.45*dot(o,t)/uMass+(RL(o/7.+.2,st-2.8).a-.5)*1.1+(RL(o/2.1,st-1.).a-.5)*.22, g = (1.-ma)*1.5-.25;
+      front = 1.-smoothstep(0.,.07,abs(feld-g)); ma = smoothstep(g-.02,g+.05,feld);
+    }
+    #endif
+    if (ma < .98) { for (int m=0;m<uMehr;m++) { vec2 v = uMehr < 2 ? vec2(0.) : vec2(float(m&1)-.5+(float(m>>1)-.5)*.35,float(m>>1)-.5-(float(m&1)-.5)*.35)*.62; bild += lichtweg(o+dx*v.x+dy*v.y,V,N,M3,uSpruenge); } bild /= float(uMehr); }
+    #ifdef MATT
     // Matte Flächen: feine Schleifspuren, die Farbe schimmert durch
     if (ma > .01) {
-      vec4 r1 = R(o/6.+.4), r2 = R(o*vec3(1.,4.,1.)/2.6); vec3 nw = richte(M3*N-(r2.rgb*2.-1.)*.35-(r1.rgb*2.-1.)*.15), ton = mix(exp(-uAbs*5.),vec3(1.),.22);
-      vec3 m = beleuchte(P, nw, ton*(.25+.2*r2.a)*(.72+.28*smoothstep(0.,.22,-zweit)), .62, 0., 1., .5)+ton*uUm[3]*.07; m += ton*smoothstep(.09,.02,-zweit)*.10; bild = mix(bild, m, smoothstep(0.,1.,ma));
+      // Geschliffen ist nicht poliert: Riefen in Laufrichtung der Scheibe, dahinter das Licht aus dem Stein, weich gestreut wie durch Milchglas
+      vec3 t = richte(cross(N,vec3(.2,.9,.37))), bt = cross(N,t); float lauf = dot(o,t), quer = dot(o,bt), nr = float(w)*.373, fein = clamp(1.5-pix*5.,0.,1.);
+      vec4 r1 = RL(o/7.+.4,st-2.8), s1 = RL(vec3(lauf/26.,quer/1.7,nr),st-.8), s2 = RL(vec3(lauf/38.+.3,quer/.55,nr+.4),st+.9); float spur = (s1.a-.5)*.42+(s2.a-.5)*.75*fein;
+      vec3 nl = richte(N+bt*spur*.42-(r1.rgb*2.-1.)*.05), nw = M3*nl, ton = mix(exp(-uAbs*5.5),vec3(1.),.09), innen = vec3(0.);
+      if (uSpruenge > 4) { for (int m=0;m<2;m++) { vec3 j = RL(o*.83+vec3(float(m)*.27,.1,float(m)*.61),0.).rgb*2.-1.; innen += min(lichtweg(o,V,richte(N+j*mix(.62,.34,uNass)+bt*spur*.3),M3,4),vec3(5.)); } innen *= .5; } else innen = ton*uUm[3]*.6;
+      vec3 m = beleuchte(P, nw, ton*(.13+.05*s1.a+.05*s2.a), mix(.56,.34,uNass), 0., 1., .5)+innen*mix(.74,.92,uNass)+ton*uUm[3]*.05;
+      // Einzelne Körner blitzen, und an den Kanten bricht das Licht heller durch
+      float blitz = smoothstep(.80,.86,RL(o*1.37+.3,st+.4).a)*pow(max(dot(richte(uLampe-P+Vw*length(uLampe-P)),richte(nw+(RL(o*2.1,st+1.).rgb*2.-1.)*.5)),0.),24.); m += uLampeFarbe*blitz*2.4*fein;
+      m += ton*smoothstep(.10+pix,.01,-zweit)*.16; bild = mix(bild, m, smoothstep(0.,1.,ma));
     }
-    bild += vec3(.35,.95,.80)*an*(.075+.025*sin(uZeit*4.));
-    if (uGlimmer >= 0.) bild += vec3(1.,.9,.7)*exp(-hoch2((dot(o,vec3(.62,.5,.6))-mix(-20.,20.,uGlimmer))/2.4))*.9;
+    if (front > 0.) bild = mix(bild, vec3(.80,.84,.86)*(uUm[3]*.9+uLampeFarbe*.42*max(dot(M3*N,richte(uLampe-P)),.15)), front*.62)+uLampeFarbe*front*front*.5*RL(o/1.1,st).a;
+    // Wasserfilm: Rinnsale laufen über den Stein, ihre Buckel fangen die Lampe
+    if (uNass > .01) {
+      vec4 n1 = R(vec3(P.x/11.,P.y/30.+uZeit*.62,P.z/11.)), n2 = R(vec3(P.x/4.,P.y/9.+uZeit*1.3,P.z/4.)); float f = smoothstep(.44,.62,n1.a*.7+n2.a*.3)*uNass;
+      vec3 nf = richte(M3*N+(n1.rgb*2.-1.)*.42+(n2.rgb*2.-1.)*.24), rf = reflect(-Vw,nf), L = richte(uLampe-P); float fr = .03+.97*pow(1.-max(dot(nf,Vw),0.),5.);
+      bild += f*(uLampeFarbe*(1.1*pow(max(dot(rf,L),0.),220.)+.07*pow(max(dot(rf,L),0.),12.))+fr*mix(uUm[2],uUm[3]*1.5+uUm[4]*.4*smoothstep(.1,.4,rf.y),smoothstep(-.2,.7,rf.y)));
+    }
+    if (an > 0.) {
+      float dick = max(1.5,.020*uMass/max(pix,1e-4)), rand = smoothstep(dick,dick*.35,-zweit/max(rz,1e-4)), hof = smoothstep(.12*uMass,0.,-zweit); vec3 k = uKante.rgb*uKante.rgb; bild = mix(bild,k*1.7,min(1.,uKante.a*an*rand*1.5)); bild += k*uKante.a*an*(hof*hof*.16+.05);
+    }
+    #endif
+    if (uGlimmer >= 0.) { float g = exp(-hoch2((dot(o,vec3(.62,.35,.6))+dot(N,vec3(.7,.2,.5))*uMass*.35-mix(-2.2,2.2,uGlimmer)*uMass)/(uMass*.16))); bild = bild*(1.+2.6*g)+vec3(1.,.93,.80)*g*.22; }
     bild += vec3(1.,.8,.5)*uSchein*pow(1.-nv,2.5)*.6;
     schluss(bild, P);
   }
   #endif
 
   #ifdef DING
-  uniform float uGips, uRau; uniform vec3 uVersatz;
+  uniform float uGips, uRau, uDreh, uFeucht; uniform vec3 uVersatz; uniform vec4 uBrei; uniform mat4 uModell;
+  // Glanz auf feinen Rillen, die rund um die Achse laufen: ein heller Fächer statt eines Punkts
+  float faecher(vec3 T, vec3 V, vec3 L, float n){ float k = dot(T,richte(L+V)); return pow(max(1.-k*k,0.),n); }
   void main(){
-    vec3 P = vP, N = richte(vN); vec3 alb = linear(vF.rgb); float rau = .6, met = 0.; int w = int(vF.a*255.+.5);
+    vec3 P = vP, N = richte(vN); vec3 alb = linear(vF.rgb); float rau = .6, met = 0.; vec3 glut = vec3(0.); int w = int(vF.a*255.+.5);
     if (uGips > .5 && uSonne > .5) {                   // Felsbrocken: gleiches Gestein wie an der Stelle, wo er herkommt
       float im; vec3 n0 = vec3(0.,.4,.9); alb = fels(vL+uVersatz, vF.w*.8, n0, im, rau); N = richte(N+(n0-vec3(0.,.4,.9))*.8);
     } else if (uGips > .5) {
@@ -497,6 +539,30 @@
       alb = mix(alb*(.9+.2*c.a), vec3(.33,.31,.29), ab); met = ab; rau = mix(.32,.5,ab); N = richte(N-(c.rgb*2.-1.)*.05);
     } else if (w == 5) {
       vec4 c = R(vL/7.), d = R(vL/1.9); alb *= .82+.3*c.a; alb = mix(alb, uStaubF*.8, smoothstep(.6,.75,c.a)*.18); rau = .5+.2*c.a; N = richte(N-(d.rgb*2.-1.)*.06);
+    } else if (w == 7 || w == 8) {                     // Schleifmaschine: 8 gedrehtes Messing, 7 Stahl mit Diamantkorn
+      vec3 ax = richte(uModell[1].xyz), rel = P-uModell[3].xyz, V = richte(uAuge-P), L = richte(uLampe-P); float hoch = dot(rel,ax); vec3 rad = rel-ax*hoch; float ra = length(rad); rad /= max(ra,1e-3); vec3 T = cross(ax,rad);
+      vec3 q = vec3(atan(vL.z,vL.x)*2.2,hoch/9.,ra/9.); vec4 k = R(vL/6.); float still = 1.-uDreh, eben = smoothstep(.5,.9,abs(dot(N,ax)));
+      float ri = R(vec3(ra/3.1,hoch/3.1,.31)).a, rf = R(vec3(ra/.9,hoch/.9,.77)).a, fl = mix(.5,k.a,still);
+      met = 1.; alb *= (.70+.55*ri)*(.82+.36*fl); rau = mix(.30,.40,rf); N = richte(N+mix(ax,rad,eben)*(rf-.5)*.22+mix(ax,rad,eben)*(ri-.5)*.10);
+      float sch = schatten(P,N); glut += alb*uLampeFarbe*sch*(faecher(T,V,L,60.)*.85+faecher(T,V,L,9.)*.20)*smoothstep(-.1,.35,dot(N,L))*(.45+1.1*rf);
+      glut += alb*uUm[4]*uFenster*faecher(T,V,uFenR,26.)*.9*(.5+rf)+alb*uUm[3]*.30*faecher(T,V,vec3(0.,1.,0.),6.);
+      if (w == 7) {                                    // Diamantkorn glitzert, solange die Scheibe steht. Im Lauf verschmiert es zu Bahnen
+        vec3 z = R(vL*1.3).rgb*2.-1.; glut += uLampeFarbe*sch*smoothstep(.77,.84,R(vL*1.9).a)*pow(max(dot(richte(N+z*.6),richte(L+V)),0.),18.)*still*3.;
+        alb *= .72; alb = mix(alb, uBrei.rgb*.8, uBrei.a*.55*smoothstep(.38,.62,R(vec3(ra/7.-uZeit*.9,hoch/6.,.5)).a));
+      }
+      if (uFeucht > .01) {                             // Wasser: ein Film, der nach aussen gezogen wird und am Rand Perlen bildet
+        vec3 e1 = richte(cross(ax,vec3(.31,.17,.93))), e2 = cross(ax,e1); float wi = atan(dot(rel,e2),dot(rel,e1))/6.28318; vec4 s1 = R(vec3(ra/18.-uZeit*1.9,wi*9.+ra*.05,hoch/6.+.2)), s2 = R(vec3(ra/6.-uZeit*2.6,wi*23.+ra*.09,hoch/2.4+.6));
+        float film = uFeucht*(w == 8 ? .4 : 1.)*smoothstep(.22,.80,s1.a*.65+s2.a*.35); vec3 nw = richte(N+(s1.rgb*2.-1.)*.20+(s2.rgb*2.-1.)*.16), r = reflect(-V,nw); float fr = .04+.96*pow(1.-max(dot(nw,V),0.),5.), sp = max(dot(r,L),0.);
+        glut += film*(uLampeFarbe*sch*(1.5*pow(sp,140.)+.10*pow(sp,10.))+min(fr,.22)*(uUm[3]*.8+uUm[4]*.35*smoothstep(.0,.5,r.y))+uUm[4]*.16*pow(max(dot(r,uFenR),0.),30.)); alb = mix(alb, alb*.86+uBrei.rgb*uBrei.a*.14, film);
+      }
+      glut = min(glut,vec3(1.9));
+    } else if (w == 10) {                              // Polierleder: weich, in Ringen glatt gelaufen, darauf verriebene Paste
+      vec3 ax = richte(uModell[1].xyz), rel = P-uModell[3].xyz; float hoch = dot(rel,ax); vec3 rad = rel-ax*hoch; float ra = length(rad); rad /= max(ra,1e-3); vec3 T = cross(ax,rad), V = richte(uAuge-P), L = richte(uLampe-P);
+      vec3 e1 = richte(cross(ax,vec3(.31,.17,.93))), e2 = cross(ax,e1); float wi = atan(dot(rel,e2),dot(rel,e1))/6.28318, still = 1.-uDreh; vec4 r1 = R(vec3(ra/7.,wi*2.+uZeit*.7,.3)), r2 = R(vec3(ra/1.6,wi*3.+uZeit*1.1,.7)), k = R(vL/5.);
+      float eben = smoothstep(.4,.9,abs(dot(N,ax))), lauf = exp(-hoch2((ra-34.)/5.)), paste = eben*smoothstep(.46,.74,r1.a*.6+r2.a*.4+lauf*.16)*(.35+.65*uBrei.a); alb *= (.40+.34*r2.a)*(.9+.3*k.a*still); alb = mix(alb,vec3(.66,.72,.66),paste*.62);
+      rau = .80-(.30*lauf+.12*paste)*eben; N = richte(N+rad*(r2.a-.5)*.16*eben); glut += eben*alb*uLampeFarbe*schatten(P,N)*(faecher(T,V,L,14.)*.30+faecher(T,V,L,60.)*.35*lauf)*smoothstep(-.1,.35,dot(N,L));
+    } else if (w == 9) {                               // Kittlack: zähe, glänzende Tropfen, dunkelrot durchscheinend
+      vec4 c = R(vL/9.), d = R(vL/3.4+.3); alb *= .7+.6*c.a; rau = .24+.10*d.a; N = richte(N-(c.rgb*2.-1.)*.16-(d.rgb*2.-1.)*.05); vec3 L = richte(uLampe-P); glut += linear(vF.rgb)*(uLampeFarbe*.22*max(dot(N,L)*.5+.5,0.)+uUm[3]*.5)*(.4+.8*c.a);
     } else if (w == 6) {                               // Edelmetall, blank
       vec4 c = R(vL/4.); met = 1.; rau = uRau*(.85+.3*c.a); N = richte(N-(c.rgb*2.-1.)*.02);
     } else {
@@ -504,7 +570,7 @@
     }
     float ao = verdeckung(P, N);
     if (w == 4 && uVolDa < .5 && uGips < .5) ao *= .8;
-    schluss(beleuchte(P, N, alb, rau, met, ao, 0.), P);
+    vec3 f = beleuchte(P, N, alb, rau, met, ao, 0.)+glut; if (w == 7 || w == 8) f = min(f,vec3(2.5)); schluss(f, P);     // blankes Messing soll glänzen, aber keine Sterne werfen
   }
   #endif
 
@@ -666,15 +732,34 @@
   uniform mat4 uSicht; uniform vec3 uRechts, uOben; out vec2 vE; out vec3 vP; out vec4 vA;
   void main(){ float c=cos(iArt.y), s=sin(iArt.y); vec2 e=mat2(c,s,-s,c)*aE; vP=iOrt.xyz+(uRechts*e.x+uOben*e.y)*iOrt.w; vE=aE; vA=iArt; gl_Position=uSicht*vec4(vP,1.); }`;
   const STAUB_F = `
-  in vec2 vE; in vec3 vP; in vec4 vA; uniform vec3 uLampe, uLampeFarbe, uWolke; uniform float uSonne; uniform mat4 uSchattenMat; uniform sampler2DShadow uSchatten; uniform sampler3D uRausch; out vec4 aus;
+  in vec2 vE; in vec3 vP; in vec4 vA; uniform vec3 uLampe, uLampeFarbe, uWolke, uTon; uniform vec4 uBogen; uniform float uSonne; uniform mat4 uSchattenMat; uniform sampler2DShadow uSchatten; uniform sampler3D uRausch; out vec4 aus;
   void main(){
     float r = length(vE); if (r>1.) discard;
+    if (vA.w > 4.5) {                                  // Tiefenbogen um den Stein: von unten links herauf bis über die Mitte
+      float px = fwidth(r)*1.1, w = mod(3.98-atan(vE.y,vE.x),6.28318), u = w/2.7925, p = vA.z; if (u > 1.6) u -= 2.25;
+      float in1 = smoothstep(-.004,.004,u)*smoothstep(1.004,.996,u), linie = smoothstep(.0035+px,.0035-px*.3,abs(r-.80)); vec3 warm = vec3(1.,.74,.40), gruen = vec3(.34,1.,.76), rot = vec3(1.,.26,.12), f = uBogen.w < 1. ? mix(warm,gruen,uBogen.w) : mix(gruen,rot,uBogen.w-1.);
+      vec3 c = vec3(.92,.86,.74)*linie*.20*in1; float tk = abs(fract(u*30.+.5)-.5)/30.*2.7925*r, gr = step(abs(fract(u*5.+.5)-.5),.05); c += vec3(.92,.86,.74)*smoothstep(.0022+px,.0022-px*.3,tk)*smoothstep(.812-px,.812,r)*smoothstep(.826+.014*gr+px,.826+.014*gr,r)*(.22+.16*gr)*in1;
+      float zone = smoothstep(uBogen.x-.004,uBogen.x+.004,u)*smoothstep(uBogen.y+.004,uBogen.y-.004,u); c += gruen*zone*(smoothstep(.0085+px,.0085-px,abs(r-.80))*(.55+.8*uBogen.z)+exp(-abs(r-.80)*46.)*(.16+.5*uBogen.z));
+      c += rot*in1*smoothstep(uBogen.y,uBogen.y+.01,u)*linie*.55;
+      c += f*in1*step(u,p)*exp(-(p-u)*3.2)*(smoothstep(.0055+px,.0055-px*.5,abs(r-.80))*.9+exp(-abs(r-.80)*60.)*.28);
+      float a = 3.98-p*2.7925, d = length(vE-vec2(cos(a),sin(a))*.80); c += step(.002,p)*mix(f,vec3(1.),.55*exp(-d*d*5000.))*(exp(-d*d*4200.)*1.5+exp(-d*34.)*.55);
+      float ring = .80+.19*(1.-uBogen.z); c += mix(warm,gruen,.8)*exp(-abs(r-ring)*(26.+60.*uBogen.z))*uBogen.z*uBogen.z*.55;
+      c *= max(vA.x,uBogen.z*.6); aus = vec4(c,clamp(max(c.r,max(c.g,c.b))*1.1,0.,.9)); return;
+    }
+    if (vA.w > 3.5) {                                  // Sprühnebel
+      float n = texture(uRausch, vec3(vE*.30+vA.z, vA.y*.07)).a, a = vA.x*pow(max(1.-r,0.),1.5)*smoothstep(.25,.7,n+.18); vec3 c = vec3(.80,.86,.92)*(uLampeFarbe*.30+vec3(.16,.18,.22)); c /= 1.+max(c.r,max(c.g,c.b)); aus = vec4(c*a,a); return;
+    }
+    if (vA.w > 2.5) {                                  // Wassertropfen: eine kleine Linse, die das Fenster und die Lampe verkehrt herum zeigt
+      vec2 q = vE*vec2(vA.z,1.); float l = length(q); if (l > 1.) discard; float c1 = cos(vA.y), s1 = sin(vA.y), h = sqrt(1.-l*l); vec3 n = vec3(mat2(c1,s1,-s1,c1)*q,h);
+      float rand = pow(1.-h,2.6); vec3 c = mix(vec3(.05,.06,.07),vec3(.42,.50,.60),smoothstep(.35,-.85,n.y+n.x*.3))+vec3(.34,.42,.52)*rand; c += uLampeFarbe*(9.*pow(max(dot(n,vec3(-.42,.66,.62)),0.),90.)+1.3*pow(max(dot(n,vec3(.40,-.62,.67)),0.),22.));
+      float a = (.26+.62*rand+min(.6,max(c.r,c.b)*.12))*vA.x*smoothstep(1.,.86,l); c = pow(c/(1.+max(c.r,max(c.g,c.b))),vec3(.4545)); aus = vec4(c*a,a); return;
+    }
     if (vA.w > 1.5) {                                  // Strahlenkranz hinter einem besonderen Fund
-      float w = atan(vE.y,vE.x), s1 = texture(uRausch, vec3(cos(w+vA.y)*.9,sin(w+vA.y)*.9,.3)).a, s2 = texture(uRausch, vec3(cos(w-vA.y*1.6)*1.7,sin(w-vA.y*1.6)*1.7,.7)).a;
-      float g = pow(max(1.-r,0.),1.6)*(.25+1.9*smoothstep(.42,.8,s1)+1.1*smoothstep(.45,.85,s2)); aus = vec4(vec3(1.,.62,.24)*g*vA.x,0.); return;
+      float w = atan(vE.y,vE.x), s1 = textureLod(uRausch, vec3(cos(w+vA.y)*.9,sin(w+vA.y)*.9,.3), 0.).a, s2 = textureLod(uRausch, vec3(cos(w-vA.y*1.6)*1.7,sin(w-vA.y*1.6)*1.7,.7), 0.).a;
+      float g = pow(max(1.-r,0.),1.6)*(.25+1.9*smoothstep(.42,.8,s1)+1.1*smoothstep(.45,.85,s2)); aus = vec4(uTon*g*vA.x,0.); return;
     }
     if (vA.w > .5) {                                   // Funke
-      float g = exp(-r*r*16.)+.6*exp(-abs(vE.x)*20.)*(1.-r)+.6*exp(-abs(vE.y)*20.)*(1.-r); aus = vec4(mix(vec3(1.,.6,.2),vec3(1.,.95,.8),exp(-r*r*26.))*g*vA.x,0.); return;
+      float g = exp(-r*r*16.)+.6*exp(-abs(vE.x)*20.)*(1.-r)+.6*exp(-abs(vE.y)*20.)*(1.-r); vec3 bunt = clamp(abs(fract(vA.z+vec3(0.,.667,.333))*6.-3.)-1.,0.,1.); aus = vec4(mix(vA.z > .001 ? bunt*bunt*1.2+.08 : vec3(1.,.6,.2),vec3(1.,.95,.8),exp(-r*r*26.))*g*vA.x,0.); return;
     }
     float n = texture(uRausch, vec3(vE*.42+vA.z, vA.z*3.1)).a, a = vA.x*pow(max(1.-r,0.),1.4)*smoothstep(.2,.75,n+(.6-r)*.45);
     vec4 q = uSchattenMat*vec4(vP,1.); float s = texture(uSchatten, q.xyz/q.w*.5+.5); vec3 L = uLampe-vP;
@@ -682,9 +767,33 @@
     aus = vec4(c*a, a);
   }`;
 
+  // Lichtflecken auf dem Tisch: iOrt = Mitte und halbe Länge, iArt = halbe Breite, Helligkeit, Anteil der Aufspaltung. Rot liegt vorn, Blau hinten
+  const FLECK_V = `
+  layout(location=0) in vec2 aE; layout(location=3) in vec4 iOrt; layout(location=4) in vec4 iArt; uniform mat4 uSicht; out vec2 vE; out vec4 vA; out vec2 vO;
+  void main(){ vec2 u = iOrt.zw, q = vec2(-u.y,u.x)/max(length(u),1e-3)*iArt.x; vO = iOrt.xy+u*aE.x+q*aE.y; vE = aE; vA = iArt; gl_Position = uSicht*vec4(vO.x,.15,vO.y,1.); }`;
+  const FLECK_F = `
+  in vec2 vE, vO; in vec4 vA; uniform vec3 uTon; uniform sampler3D uRausch; out vec4 aus;
+  void main(){
+    float sp = vA.z*.62, k = texture(uRausch,vec3(vO/9.,vA.w)).a; vec3 x = (vec3(vE.x+sp,vE.x,vE.x-sp)+(k-.5)*.12)/(1.-sp);
+    vec3 c = smoothstep(vec3(1.),vec3(.30),abs(x))*smoothstep(1.,.35,abs(vE.y+(k-.5)*.2))*mix(vec3(1.),uTon,.90)*vA.y*(.7+.6*k); c /= 1.6+max(c.r,max(c.g,c.b))*1.5; aus = vec4(c,0.);
+  }`;
+  // Überstrahlen: verkleinern (0 mit Schwelle, 1), vergrössern (2), Sterne vorbereiten (3) und ziehen (4)
+  const GLUT_F = `
+  in vec2 vU; uniform sampler2D uBild; uniform vec2 uPx, uWeg; uniform int uStufe; uniform float uSchwelle; uniform vec3 uAb[3]; out vec4 aus;
+  vec4 hell(vec2 o){ vec4 t = texture(uBild,vU+o*uPx); float m = max(t.r,max(t.g,t.b)); if ((floatBitsToUint(t.r+t.g+t.b)&0x7f800000u) == 0x7f800000u) return vec4(0.,0.,0.,1.); vec3 c = t.rgb/max(.012,1.-m); float h = max(c.r,max(c.g,c.b)), s = smoothstep(uSchwelle,uSchwelle*2.4,h); if (uStufe == 3) s *= smoothstep(.34,.12,abs(t.a*2.-1.)); return vec4(min(c*s,vec3(48.)),1.)/(uStufe == 3 ? 1. : 1.+.25*h*s); }
+  vec3 T(vec2 o){ return texture(uBild,vU+o*uPx).rgb; }
+  void main(){
+    vec3 c = vec3(0.);
+    if (uStufe == 0 || uStufe == 3) { vec4 s = hell(vec2(-1.,-1.))+hell(vec2(1.,-1.))+hell(vec2(-1.,1.))+hell(vec2(1.,1.)); c = s.rgb/s.a;
+      if (uStufe == 3) { vec3 um = hell(vec2(-9.,0.)).rgb+hell(vec2(9.,0.)).rgb+hell(vec2(0.,-9.)).rgb+hell(vec2(0.,9.)).rgb; c = min(max(c-um*.50,0.),vec3(16.)); } }
+    else if (uStufe == 1) c = (T(vec2(0.))*4.+T(vec2(-1.,-1.))+T(vec2(1.,-1.))+T(vec2(-1.,1.))+T(vec2(1.,1.)))/8.;
+    else if (uStufe == 2) c = (T(vec2(-1.,0.))+T(vec2(1.,0.))+T(vec2(0.,-1.))+T(vec2(0.,1.))+2.*(T(vec2(-.5,-.5))+T(vec2(.5,-.5))+T(vec2(-.5,.5))+T(vec2(.5,.5))))/12.;
+    else { c = T(vec2(0.)); for (int i=0;i<3;i++) { vec2 o = uWeg*float(i+1); c += uAb[i]*(T(o)+T(-o)); } }
+    aus = vec4(c,1.);
+  }`;
   const VOLL_V = 'out vec2 vU; void main(){ vec2 p=vec2(gl_VertexID==1?3.:-1., gl_VertexID==2?3.:-1.); vU=p*.5+.5; gl_Position=vec4(p,0.,1.); }';
   const NACH_F = `
-  in vec2 vU; uniform sampler2D uBild; uniform vec2 uPx; uniform float uRadius, uSaat, uDunkel, uKranz, uStrahl; uniform int uProben; out vec4 aus;
+  in vec2 vU; uniform sampler2D uBild; uniform vec2 uPx; uniform float uRadius, uSaat, uDunkel, uKranz, uStrahl; uniform int uProben; uniform sampler2D uGlut, uStern; uniform vec2 uGlutK; out vec4 aus;
   vec3 auf(vec3 c){ return c/max(1e-3,1.-max(c.r,max(c.g,c.b))); }
   void main(){
     vec4 m = texture(uBild,vU); vec3 s = auf(m.rgb); float w = 1., km = m.a*2.-1.;
@@ -703,6 +812,7 @@
       float a = float(i)*.7854+.3, l = float(j)*float(j)*uRadius*.055*(i%2==0?1.:.55); vec2 o = vec2(cos(a),sin(a))*l*uPx;
       vec4 t1 = texture(uBild,vU+o), t2 = texture(uBild,vU-o); vec3 h = max(auf(t1.rgb)-3.2,0.)*smoothstep(.3,.12,abs(t1.a*2.-1.))+max(auf(t2.rgb)-3.2,0.)*smoothstep(.3,.12,abs(t2.a*2.-1.)); c += min(h,vec3(9.))*uStrahl*.030/(1.+float(j)*.55);
     }
+    if (uGlutK.x+uGlutK.y > 0.) c += texture(uGlut,vU).rgb*uGlutK.x+texture(uStern,vU).rgb*uGlutK.y;
     c = (c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);
     c = pow(clamp(c,0.,1.), vec3(1./2.2));
     vec2 q = vU-.5; c *= 1.-dot(q,q)*.75; c *= 1.-uKranz*smoothstep(.12,.62,length(q*vec2(1.,.9))); c *= 1.-uKranz*.6*smoothstep(.1,.7,km); c *= 1.-uDunkel;
@@ -724,23 +834,29 @@
       this.P.sDing = this.programm('#define SCHATTEN\n' + ECKEN, leer);
       this.P.sSplitter = this.programm('#define SCHATTEN\n#define SPLITTER\n' + ECKEN, leer);
       this.P.staub = this.programm(STAUB_V, STAUB_F); this.P.nach = this.programm(VOLL_V, NACH_F);
-      this.faul = { sand: ['BLOCK', 'SAND'], kueste: ['GELAENDE', 'STRAND'], seeluft: ['HIMMEL', 'STRAND'], wasser: ['WASSER', 'STRAND'], fels: ['BLOCK', 'FELS'], stein: ['MUSCHEL', 'STEIN'], edel: ['EDEL'], gelaende: ['GELAENDE'], himmel: ['HIMMEL'] };
+      this.faul = { sand: ['BLOCK', 'SAND'], kueste: ['GELAENDE', 'STRAND'], seeluft: ['HIMMEL', 'STRAND'], wasser: ['WASSER', 'STRAND'], fels: ['BLOCK', 'FELS'], stein: ['MUSCHEL', 'STEIN'], edel: ['EDEL'], edelMatt: ['EDEL', 'MATT'], gelaende: ['GELAENDE'], himmel: ['HIMMEL'] };
       this.leer = gl.createVertexArray();
       this.rauschTextur(); this.volumenTextur(); this.schattenZiel(); this.haufen();
       gl.enable(gl.DEPTH_TEST);
     }
     // Shader für Berg und Mineralien entstehen erst, wenn man sie braucht. So startet der Tisch so schnell wie zuvor.
     prog(n) {
-      if (!this.P[n]) { const d = this.faul[n].map((x) => `#define ${x}\n`).join(''); const voll = this.faul[n][0] === 'HIMMEL'; this.P[n] = this.programm(voll ? VOLL_V : d + ECKEN, d + LICHT + (voll ? FLAECHEN.replace('in vec3 vP, vN, vL; in vec4 vF;', '') : FLAECHEN)); }
+      if (!this.P[n]) { this.vor(n); this.P[n] = this.pruefe(this.halb[n]); delete this.halb[n]; }
       return this.P[n];
     }
-    programm(v, f) {
-      const gl = this.gl, p = gl.createProgram();
-      for (const [t, q] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) {
-        const s = gl.createShader(t); gl.shaderSource(s, KOPF + q); gl.compileShader(s); gl.attachShader(p, s);
-        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error('Shader: ' + gl.getShaderInfoLog(s) + '\n' + q.slice(0, 40));
-      }
-      gl.linkProgram(p);
+    // Auf Vorrat übersetzen: Der Browser arbeitet im Hintergrund, erst prog() wartet auf das Ergebnis
+    vor(n) {
+      if (this.P[n] || (this.halb || (this.halb = {}))[n]) return;
+      if (n === 'glut') this.halb[n] = this.uebersetze(VOLL_V, GLUT_F); else if (n === 'fleck') this.halb[n] = this.uebersetze(FLECK_V, FLECK_F);
+      else { const d = this.faul[n].map((x) => `#define ${x}\n`).join(''), voll = this.faul[n][0] === 'HIMMEL'; this.halb[n] = this.uebersetze(voll ? VOLL_V : d + ECKEN, d + LICHT + (voll ? FLAECHEN.replace('in vec3 vP, vN, vL; in vec4 vF;', '') : FLAECHEN)); }
+    }
+    programm(v, f) { return this.pruefe(this.uebersetze(v, f)); }
+    uebersetze(v, f) {
+      const gl = this.gl, p = gl.createProgram(), teile = [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]].map(([t, q]) => { const s = gl.createShader(t); gl.shaderSource(s, KOPF + q); gl.compileShader(s); gl.attachShader(p, s); return [s, q]; });
+      gl.linkProgram(p); return { p, teile };
+    }
+    pruefe({ p, teile }) {
+      const gl = this.gl; for (const [s, q] of teile) if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error('Shader: ' + gl.getShaderInfoLog(s) + '\n' + q.slice(0, 40));
       if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error('Programm: ' + gl.getProgramInfoLog(p));
       const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
       for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i), k = a.name.replace('[0]', ''); u[k] = gl.getUniformLocation(p, a.name); }
@@ -810,6 +926,30 @@
       for (const [a, b] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, a, b);
       this.fb2 = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb2); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.bild, 0);
     }
+    // ---------- Überstrahlen ----------
+    /* Helle Stellen laufen weich aus und ziehen Sterne mit Regenbogenrand. Legt this.glutT und this.sternT an, wenn die Karte es kann */
+    ueberstrahlen(stern) {
+      const gl = this.gl, { w, h } = this;
+      if (!this.glutZ || this.glutZ.w !== w || this.glutZ.h !== h) {
+        if (this.glutZ) for (const z of this.glutZ.alle) { gl.deleteTexture(z.t); gl.deleteFramebuffer(z.f); }
+        const alle = [], ziel = (x, y) => {
+          const z = { t: gl.createTexture(), f: gl.createFramebuffer(), w: Math.max(1, x | 0), h: Math.max(1, y | 0) }; gl.bindTexture(gl.TEXTURE_2D, z.t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, z.w, z.h);
+          for (const [a, b] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, a, b);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, z.f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, z.t, 0); alle.push(z); return z;
+        };
+        const stufen = []; for (let i = 1; i < 7 && Math.min(w, h) >> i > 6; i++) stufen.push(ziel(w >> i, h >> i)); this.glutZ = { w, h, alle, stufen, a: ziel(w / 4, h / 4), b: ziel(w / 4, h / 4), summe: ziel(w / 4, h / 4) };
+      }
+      const G = this.prog('glut'), Z = this.glutZ, S = Z.stufen, u = G.u; gl.useProgram(G.p); gl.uniform1i(u.uBild, 0); gl.bindVertexArray(this.leer); gl.disable(gl.BLEND);
+      const zug = (von, nach, stufe, px, dazu) => { gl.bindFramebuffer(gl.FRAMEBUFFER, nach.f); gl.viewport(0, 0, nach.w, nach.h); gl.bindTexture(gl.TEXTURE_2D, von.t); gl.uniform1i(u.uStufe, stufe); gl.uniform2f(u.uPx, px[0], px[1]); if (dazu) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); } gl.drawArrays(gl.TRIANGLES, 0, 3); if (dazu) gl.disable(gl.BLEND); }, bild = { t: this.bild };
+      gl.uniform1f(u.uSchwelle, 1.4); zug(bild, S[0], 0, [0.5 / w, 0.5 / h]); for (let i = 1; i < S.length; i++) zug(S[i - 1], S[i], 1, [1 / S[i - 1].w, 1 / S[i - 1].h]);
+      for (let i = S.length - 1; i > 0; i--) zug(S[i], S[i - 1], 2, [1 / S[i].w, 1 / S[i].h], true); this.glutT = S[0].t; this.sternT = Z.summe.t;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, Z.summe.f); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); if (!stern) return;
+      gl.uniform1f(u.uSchwelle, 2.6); zug(bild, Z.a, 3, [1 / w, 1 / h]); const k = h / 800;
+      for (let i = 0; i < 4; i++) {
+        const a = i * 0.7854 + 0.3, l = k * (i % 2 ? 0.5 : 1.05), x = Math.cos(a) * l / Z.a.w, y = Math.sin(a) * l / Z.a.h, px = [1 / Z.a.w, 1 / Z.a.h];
+        gl.uniform2f(u.uWeg, x / px[0], y / px[1]); gl.uniform3fv(u.uAb, NAH); zug(Z.a, Z.b, 4, px); gl.uniform2f(u.uWeg, x * 7 / px[0], y * 7 / px[1]); gl.uniform3fv(u.uAb, BUNT); zug(Z.b, Z.summe, 4, px, true);
+      }
+    }
     // ---------- Netze ----------
     netz(m) {
       let n = this.netze.get(m); if (n) return n;
@@ -850,15 +990,19 @@
       this.stB = lagen(this.stv, 400);
       this.fuv = gl.createVertexArray(); gl.bindVertexArray(this.fuv); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-      this.fuB = lagen(this.fuv, 300);
+      this.fuB = lagen(this.fuv, 640);
+      this.lfv = gl.createVertexArray(); gl.bindVertexArray(this.lfv); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+      this.lfB = lagen(this.lfv, 260);
     }
 
     netzWeg(m) { const n = this.netze.get(m); if (!n) return; const gl = this.gl; gl.deleteVertexArray(n.vao); n.puffer.forEach((b) => gl.deleteBuffer(b)); this.netze.delete(m); }
     // Werte eines geschliffenen Steins. d: { netz mit ebenen, matt?: je Fläche 0 bis 1 (+2 = hervorgehoben), stein: { n, feuer, abs, abs2, zweiArt }, ein?: Einschlüsse }
     edelWerte(u, d) {
       const gl = this.gl, m = d.netz, k = Math.min(112, m.ebenen.length / 4), s = d.stein, matt = this.mattW || (this.mattW = new Float32Array(112)); matt.fill(0); if (d.matt) for (let i = 0; i < k; i++) matt[i] = d.matt[i] || 0;
-      gl.uniformMatrix4fv(u.uModell, false, d.M); gl.uniform4fv(u.uEb, m.ebenen, 0, k * 4); gl.uniform1i(u.uEbN, k); gl.uniform4fv(u.uMatt, matt); gl.uniform2f(u.uBrech, s.n, s.feuer);
+      gl.uniformMatrix4fv(u.uModell, false, d.M); if (k) gl.uniform4fv(u.uEb, m.ebenen, 0, k * 4); gl.uniform1i(u.uEbN, k); gl.uniform4fv(u.uMatt, matt); gl.uniform2f(u.uBrech, s.n, s.feuer);
       gl.uniform3fv(u.uAbs, s.abs); gl.uniform3fv(u.uAbs2, s.abs2 || s.abs); gl.uniform1i(u.uZweiArt, s.zweiArt || 0); gl.uniform1f(u.uNadeln, s.nadeln ? 1 : 0); gl.uniform1f(u.uSchein, d.schein || 0); gl.uniform1f(u.uGlimmer, d.glimmer === undefined ? -1 : d.glimmer);
+      gl.uniform4fv(u.uKante, d.kante || KEINE); gl.uniform1f(u.uNass, this.guete ? d.nass || 0 : 0); gl.uniform1f(u.uWisch, d.wisch || 0); gl.uniform1f(u.uMass, s.mass || 5);
       const e = s.zweiArt === 3 || s.nadeln ? [[0, 0, 0, s.mass || 5]] : d.ein || []; gl.uniform1i(u.uEinN, Math.min(8, e.length)); if (e.length) gl.uniform4fv(u.uEin, new Float32Array(e.slice(0, 8).flat()));
     }
 
@@ -923,17 +1067,23 @@
           for (const t of teileVon(d)) mal(t);
         }
       }
-      if (s.dinge.some((d) => d.art === 'edel')) {
-        const u = an(this.prog('edel')); gl.enable(gl.CULL_FACE); gl.uniform1i(u.uSpruenge, this.guete ? 7 : 4); gl.uniform1i(u.uMehr, this.guete ? s.mehr || 1 : 1); gl.uniform1f(u.uGeist, 0);
-        for (const d of s.dinge) if (d.art === 'edel') { this.edelWerte(u, d); mal(this.netz(d.netz)); }
+      // Fertig polierte Steine kommen ohne den teuren Teil für matte Flächen aus
+      for (const matt of [false, true]) if (s.dinge.some((d) => d.art === 'edel' && !!d.matt === matt)) {
+        const u = an(this.prog(matt ? 'edelMatt' : 'edel')); gl.enable(gl.CULL_FACE); gl.uniform1i(u.uSpruenge, this.guete ? 7 : 4); gl.uniform1i(u.uMehr, this.guete ? s.mehr || 1 : 1); gl.uniform1f(u.uGeist, 0);
+        for (const d of s.dinge) if (d.art === 'edel' && !!d.matt === matt) { this.edelWerte(u, d); mal(this.netz(d.netz)); }
         gl.disable(gl.CULL_FACE);
       }
       if (s.dinge.some((d) => !KEIN_DING[d.art])) {
         const u = an(this.P.ding);
-        for (const d of s.dinge) if (!KEIN_DING[d.art]) { gl.uniformMatrix4fv(u.uModell, false, d.M); gl.uniform1f(u.uGips, d.art === 'gips' ? 1 : d.art === 'quer' ? -1 : 0); gl.uniform1f(u.uRau, d.rau || 0.2); if (d.versatz) gl.uniform3fv(u.uVersatz, d.versatz); for (const t of teileVon(d)) mal(t); }
+        for (const d of s.dinge) if (!KEIN_DING[d.art]) { gl.uniformMatrix4fv(u.uModell, false, d.M); gl.uniform1f(u.uGips, d.art === 'gips' ? 1 : d.art === 'quer' ? -1 : 0); gl.uniform1f(u.uRau, d.rau || 0.2); gl.uniform1f(u.uDreh, d.dreh || 0); gl.uniform1f(u.uFeucht, d.nass || 0); gl.uniform4fv(u.uBrei, d.brei || KEINE); if (d.versatz) gl.uniform3fv(u.uVersatz, d.versatz); for (const t of teileVon(d)) mal(t); }
       }
       if (s.splitter && s.splitter.n) { const u = an(this.P.splitter); gl.uniform3fv(u.uSplitter, F ? F.splitter.flat() : GIPS_SPLITTER); gl.bindVertexArray(this.spl.vao); gl.drawElementsInstanced(gl.TRIANGLES, this.spl.n, gl.UNSIGNED_INT, 0, s.splitter.n); }
       if (s.tisch) { const u = an(this.P.tisch); gl.uniformMatrix4fv(u.uModell, false, EINS); gl.uniform1f(u.uStaubTisch, s.staubTisch || 0); mal(this.netz(D.formen.tisch())); }
+      if (s.flecken && s.flecken.n && this.guete) {
+        const P = this.prog('fleck'), f = s.flecken; gl.bindBuffer(gl.ARRAY_BUFFER, this.lfB); gl.bufferSubData(gl.ARRAY_BUFFER, 0, f.d, 0, f.n * 8);
+        gl.useProgram(P.p); gl.uniformMatrix4fv(P.u.uSicht, false, sicht); gl.uniform1i(P.u.uRausch, 2); gl.uniform3fv(P.u.uTon, f.ton); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE_MINUS_DST_COLOR, gl.ONE, gl.ZERO, gl.ONE); gl.depthMask(false);
+        gl.bindVertexArray(this.lfv); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, f.n); gl.depthMask(true); gl.disable(gl.BLEND);
+      }
       if (land) { const u = an(this.prog(berg ? 'gelaende' : 'kueste')); gl.uniformMatrix4fv(u.uModell, false, EINS); gl.uniform1f(u.uStaubTisch, s.staubTisch || 0); mal(this.netz(land)); }
       if (strand) {
         const u = an(this.prog('wasser')); gl.uniformMatrix4fv(u.uModell, false, EINS); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.depthMask(false);
@@ -945,28 +1095,32 @@
         mal(this.netz(d.netz)); gl.depthMask(true); gl.disable(gl.BLEND);
       }
       if (s.staub && s.staub.n) {
-        const u = an(this.P.staub); gl.uniform3f(u.uRechts, kam[0], kam[4], kam[8]); gl.uniform3f(u.uOben, kam[1], kam[5], kam[9]);
+        const u = an(this.P.staub); gl.uniform3fv(u.uTon, s.ton || GOLD); gl.uniform3f(u.uRechts, kam[0], kam[4], kam[8]); gl.uniform3f(u.uOben, kam[1], kam[5], kam[9]);
         gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.depthMask(false);
         gl.bindVertexArray(this.stv); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, s.staub.n); gl.depthMask(true); gl.disable(gl.BLEND);
       }
 
       // Zusammenziehen und nachbearbeiten
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.fb); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.fb2); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.disable(gl.DEPTH_TEST);
+      gl.disable(gl.DEPTH_TEST); const edel = s.dinge.some((d) => d.art === 'edel'), strahl = edel ? (s.strahl === undefined ? 1 : s.strahl) : 0, glut = this.guete && this.hdr && (edel || s.blueten) ? (s.blueten === undefined ? 0.8 : s.blueten) : 0;
+      if (glut) { this.ueberstrahlen(strahl > 0); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.glutT); gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, this.sternT); gl.activeTexture(gl.TEXTURE0); }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h);
       const n = this.P.nach; gl.useProgram(n.p); gl.bindTexture(gl.TEXTURE_2D, this.bild); gl.uniform1i(n.u.uBild, 0); gl.uniform2f(n.u.uPx, 1 / w, 1 / h);
-      gl.uniform1f(n.u.uRadius, h * 0.013); gl.uniform1i(n.u.uProben, this.guete ? (w * h > 5e5 ? 24 : 14) : 0); gl.uniform1f(n.u.uSaat, (s.zeit * 60 | 0) % 97); gl.uniform1f(n.u.uDunkel, s.dunkel || 0); gl.uniform1f(n.u.uKranz, s.kranz || 0); gl.uniform1f(n.u.uStrahl, s.dinge.some((d) => d.art === 'edel') ? (s.strahl === undefined ? 1 : s.strahl) : 0);
+      gl.uniform1f(n.u.uRadius, h * 0.013); gl.uniform1i(n.u.uProben, this.guete ? (w * h > 5e5 ? 24 : 14) : 0); gl.uniform1f(n.u.uSaat, (s.zeit * 60 | 0) % 97); gl.uniform1f(n.u.uDunkel, s.dunkel || 0); gl.uniform1f(n.u.uKranz, s.kranz || 0); gl.uniform1f(n.u.uStrahl, glut ? 0 : strahl); gl.uniform1i(n.u.uGlut, 3); gl.uniform1i(n.u.uStern, 4); gl.uniform2f(n.u.uGlutK, glut * 0.075, glut ? strahl * 0.05 : 0);
       gl.bindVertexArray(this.leer); gl.drawArrays(gl.TRIANGLES, 0, 3);
       // Funken kommen nach der Unschärfe, damit sie scharf und golden bleiben
       if (s.funken && s.funken.n) {
         gl.bindBuffer(gl.ARRAY_BUFFER, this.fuB); gl.bufferSubData(gl.ARRAY_BUFFER, 0, s.funken.d, 0, s.funken.n * 8);
         gl.bindTexture(gl.TEXTURE_2D, this.schatten);
-        const u = an(this.P.staub); gl.uniform3f(u.uRechts, kam[0], kam[4], kam[8]); gl.uniform3f(u.uOben, kam[1], kam[5], kam[9]);
-        gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.bindVertexArray(this.fuv); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, s.funken.n); gl.disable(gl.BLEND);
+        const u = an(this.P.staub); gl.uniform3f(u.uRechts, kam[0], kam[4], kam[8]); gl.uniform3f(u.uOben, kam[1], kam[5], kam[9]); gl.uniform3fv(u.uTon, s.ton || GOLD); gl.uniform4fv(u.uBogen, s.bogen || KEINE);
+        gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.bindVertexArray(this.fuv); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, s.funken.n); gl.disable(gl.BLEND);
       }
       gl.bindVertexArray(null); gl.enable(gl.DEPTH_TEST);
     }
   }
   const KEIN_DING = { muschel: true, edel: true, geist: true }, linear = (x) => Math.pow(x, 2.2);
+  // Abnahme der Sternstrahlen je Schritt: nahe gleichmässig, aussen erst blau, dann grün, die Spitze rot
+  const NAH = [0.97, 0.97, 0.97, 0.93, 0.93, 0.93, 0.89, 0.89, 0.89], BUNT = [0.62, 0.66, 0.78, 0.34, 0.40, 0.24, 0.24, 0.10, 0.07], KEINE = [0, 0, 0, 0], GOLD = [1, 0.62, 0.24];
   const EINS = M.eins(), WOLKE = [0.78, 0.7, 0.57], GIPS_SPLITTER = [0.57, 0.45, 0.3, 0.57, 0.45, 0.3];
   // um: Raumlicht unten, oben, Spiegelung unten, oben, Farbe des Seitenlichts
   const UMWELT = {

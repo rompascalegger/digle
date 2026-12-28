@@ -134,15 +134,17 @@
     // Beim Ausholen: Ab hier kann ein Schlag einem Fund schaden.
     grenze() { if (!this.k) return; this.klang(587.3, 0.07, 0.06, { form: 'triangle', an: 0.004 }); }
 
-    // Schleifscheibe: Rauschen und Singen, beides steigt mit der Tiefe. laeuft = Drehzahl 0 bis 1
+    // Die Facette sitzt genau: eine kleine Glocke auf dem Ton, auf den das Singen gerade eingerastet ist
+    treffer() { if (!this.k) return; [587.3, 880, 1174.7].forEach((f, i) => { this.klang(f, 0.9 - i * 0.2, 0.07 / (1 + i * 0.7), { nach: i * 0.035, an: 0.004 }); this.klang(f * 2, 0.6, 0.02, { nach: i * 0.035, an: 0.004, ziel: this.hall }); }); }
+    // Schleifscheibe: Rauschen, Wasser und ein Singen, das mit der Tiefe steigt. In der richtigen Tiefe steht es still, darüber wird es schrill. laeuft = Drehzahl 0 bis 1
     schleif(druck, tiefe, laeuft) {
       if (!this.k) return; const k = this.k, t = k.currentTime;
       if (!this.sG) {
-        if (!laeuft) return; const q = k.createBufferSource(); q.buffer = this.rauschen; q.loop = true; this.sF = k.createBiquadFilter(); this.sF.type = 'bandpass'; this.sF.Q.value = 1.6; this.sG = k.createGain(); this.sG.gain.value = 0; q.connect(this.sF); this.sF.connect(this.sG); this.sG.connect(this.aus); q.start();
+        if (!laeuft) return; const q = k.createBufferSource(); q.buffer = this.rauschen; q.loop = true; this.sF = k.createBiquadFilter(); this.sF.type = 'bandpass'; this.sF.Q.value = 1.6; this.sG = k.createGain(); this.sG.gain.value = 0; q.connect(this.sF); this.sF.connect(this.sG); this.sG.connect(this.aus); this.wasserF = k.createBiquadFilter(); this.wasserF.type = 'highpass'; this.wasserF.frequency.value = 5200; this.wasserG = k.createGain(); this.wasserG.gain.value = 0; q.connect(this.wasserF); this.wasserF.connect(this.wasserG); this.wasserG.connect(this.aus); q.start();
         this.sO = k.createOscillator(); this.sO.type = 'triangle'; this.oG = k.createGain(); this.oG.gain.value = 0; this.sO.connect(this.oG); this.oG.connect(this.aus); this.sO.start();
       }
-      this.sG.gain.setTargetAtTime(0.018 * laeuft + 0.2 * druck, t, 0.05); this.sF.frequency.setTargetAtTime(500 + 1500 * druck + 1900 * tiefe * druck, t, 0.05);
-      this.oG.gain.setTargetAtTime(0.008 * laeuft + 0.02 * druck, t, 0.05); this.sO.frequency.setTargetAtTime(92 + 40 * laeuft + 260 * tiefe * druck, t, 0.06);
+      const zuTief = tiefe > 1 ? druck : 0, weg = Math.min(1, tiefe / 0.93); this.sG.gain.setTargetAtTime(0.018 * laeuft + 0.13 * druck + 0.12 * zuTief, t, 0.05); this.sF.frequency.setTargetAtTime(500 + 1300 * druck + 1100 * weg * druck + 1600 * zuTief, t, 0.05); this.wasserG.gain.setTargetAtTime(0.004 * laeuft + 0.03 * druck, t, 0.09);
+      this.oG.gain.setTargetAtTime(0.008 * laeuft + (0.012 + 0.016 * weg * weg) * druck, t, 0.05); this.sO.frequency.setTargetAtTime(druck ? (zuTief ? 740 : 196 + 391.3 * weg) : 92 + 40 * laeuft, t, zuTief ? 0.03 : 0.05);
     }
 
     // Leise Einzeltöne. ruhe = 1 schaltet sie beim Freilegen ganz aus.

@@ -150,13 +150,16 @@
   /* Netz eines Vielflachs mit scharfen Kanten, dazu die Ebenen für den Lichtweg. Ebenen ohne Fläche fallen weg. */
   function netzAus(F, E) {
     let v = 0, d = 0; for (const f of F) { v += f.ecken.length; d += f.ecken.length - 2; }
-    const pos = new Float32Array(v * 3), nor = new Float32Array(v * 3), far = new Uint8Array(v * 4).fill(255), idx = new Uint32Array(d * 3), eb = new Float32Array(F.length * 4), nr = []; let p = 0, i = 0;
+    const pos = new Float32Array(v * 3), nor = new Float32Array(v * 3), far = new Uint8Array(v * 4).fill(255), idx = new Uint32Array(d * 3), eb = new Float32Array(F.length * 4), mitten = new Float32Array(F.length * 4), nr = []; let p = 0, i = 0;
     F.forEach((f, k) => {
       const e = E[f.nr]; eb.set(e, k * 4); nr.push(f.nr);
+      // Schwerpunkt und Fläche je Facette, für die Lichtflecken
+      let fl = 0, mx = 0, my = 0, mz = 0; const o = f.ecken[0]; for (let j = 1; j < f.ecken.length - 1; j++) { const a = f.ecken[j], b = f.ecken[j + 1], u = [a[0] - o[0], a[1] - o[1], a[2] - o[2]], v = [b[0] - o[0], b[1] - o[1], b[2] - o[2]], w = Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2; fl += w; mx += w * (o[0] + a[0] + b[0]) / 3; my += w * (o[1] + a[1] + b[1]) / 3; mz += w * (o[2] + a[2] + b[2]) / 3; }
+      mitten.set(fl > 0 ? [mx / fl, my / fl, mz / fl, fl] : [o[0], o[1], o[2], 0], k * 4);
       f.ecken.forEach((q, j) => { pos.set(q, (p + j) * 3); nor.set([e[0], e[1], e[2]], (p + j) * 3); });
       for (let j = 1; j < f.ecken.length - 1; j++) { idx[i++] = p; idx[i++] = p + j; idx[i++] = p + j + 1; } p += f.ecken.length;
     });
-    return { pos, nor, far, idx, ebenen: eb, nr };
+    return { pos, nor, far, idx, ebenen: eb, mitten, nr };
   }
 
   const entwuerfe = new Map();

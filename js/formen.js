@@ -1,10 +1,11 @@
 /* Digle – Werkzeuge, Tisch und Vitrine als gerechnete Netze.
-   Der vierte Farbwert ist der Werkstoff: 0 Holz, 1 Stahl, 2 Borsten, 3 Lack, 4 Filz, 5 Gummi. */
+   Der vierte Farbwert ist der Werkstoff: 0 Holz, 1 Stahl, 2 Borsten, 3 Lack, 4 Filz, 5 Gummi,
+   6 Edelmetall, 7 Stahl mit Diamantkorn, 8 gedrehtes Messing, 9 Kittlack, 10 Polierleder. */
 (function (D) {
   'use strict';
   const { netz, punkt, raster, normalen, rausch } = D.netzbau;
   const { cos, sin, abs, sign, pow, PI } = Math;
-  const HOLZ = 0, STAHL = 1, BORSTE = 2, LACK = 3, FILZ = 4, GUMMI = 5, BLANK = 6;
+  const HOLZ = 0, STAHL = 1, BORSTE = 2, LACK = 3, FILZ = 4, GUMMI = 5, BLANK = 6, KORN = 7, GEDREHT = 8, KITT = 9, LEDER = 10;
 
   function fertig(n, stoff) {
     const m = n.pos.length / 3, far = new Uint8Array(m * 4);
@@ -149,23 +150,28 @@
   // ---------- Schleifmaschine ----------
   // Scheibe, Achse y, Oberseite in y = 0, Radius 40. weich = Polierscheibe aus Leder
   function scheibe(weich) {
-    const n = netz(), st = [], messing = [0.78, 0.6, 0.34], f = weich ? [0.62, 0.44, 0.28] : [0.56, 0.57, 0.6], w = weich ? FILZ : STAHL;
+    const n = netz(), st = [], messing = [0.78, 0.6, 0.34], f = weich ? [0.62, 0.44, 0.28] : [0.56, 0.57, 0.6], w = weich ? LEDER : KORN;
     zug(n, st, [
-      [-6, 0, 0, 2, messing, STAHL], [-6, 39, 39, 2, messing, STAHL, true], [-2.4, 40, 40, 2, messing, STAHL, true], [-2.4, 40.4, 40.4, 2, f, w], [-0.5, 40.4, 40.4, 2, f, w], [0, 39.8, 39.8, 2, f, w, true], [0, 30, 30, 2, f, w], [0, 20, 20, 2, f, w], [0, 10, 10, 2, f, w, true],
-      [0, 9, 9, 2, messing, STAHL, true], [1.6, 8.4, 8.4, 2, messing, STAHL, true], [1.6, 4.4, 4.4, 6, messing, STAHL, true], [4.4, 4.2, 4.2, 6, messing, STAHL, true], [4.4, 0, 0, 6, messing, STAHL]
-    ], 72);
-    for (let i = 0; i < n.pos.length / 3; i++) if (!weich && st[i] === STAHL && Math.hypot(n.pos[i * 3], n.pos[i * 3 + 2]) > 9.5) { const a = Math.atan2(n.pos[i * 3 + 2], n.pos[i * 3]), h = 0.9 + 0.14 * sign(sin(a * 9)); for (let k = 0; k < 3; k++) n.far[i * 3 + k] *= h; }
+      [-6, 0, 0, 2, messing, GEDREHT], [-6, 13, 13, 2, messing, GEDREHT, true], [-5, 13.8, 13.8, 2, messing, GEDREHT, true], [-5, 33, 33, 2, messing, GEDREHT, true], [-6, 33.8, 33.8, 2, messing, GEDREHT, true], [-6, 38.6, 38.6, 2, messing, GEDREHT, true], [-5.5, 39.3, 39.3, 2, messing, GEDREHT, true], [-2.4, 40, 40, 2, messing, GEDREHT, true], [-2.4, 40.4, 40.4, 2, f, w], [-0.5, 40.4, 40.4, 2, f, w], [0, 39.8, 39.8, 2, f, w, true], [0, 30, 30, 2, f, w], [0, 20, 20, 2, f, w], [0, 10, 10, 2, f, w, true],
+      [0, 9, 9, 2, messing, GEDREHT, true], [1.6, 8.4, 8.4, 2, messing, GEDREHT, true], [1.6, 4.4, 4.4, 6, messing, GEDREHT, true], [4.4, 4.2, 4.2, 6, messing, GEDREHT, true], [4.4, 0, 0, 6, messing, GEDREHT]
+    ], 120);
     return fertig(n, st);
   }
   // Kittstock: hält den Stein von unten, Kelch in y = 0
   function kitt() {
     const n = netz(), st = [], messing = [0.78, 0.6, 0.34], stahl = [0.62, 0.62, 0.63], wachs = [0.2, 0.09, 0.06], holz = [0.34, 0.2, 0.11];
     zug(n, st, [
-      [-46, 0, 0, 2, holz, HOLZ], [-46, 21, 21, 2, holz, HOLZ, true], [-43, 21.5, 21.5, 2, holz, HOLZ], [-40, 20, 20, 2, holz, HOLZ, true], [-40, 7, 7, 2, messing, STAHL, true], [-34, 6.4, 6.4, 2, messing, STAHL], [-32, 3.6, 3.6, 2, messing, STAHL, true],
-      [-32, 2.7, 2.7, 2, stahl, STAHL, true], [-9, 2.7, 2.7, 2, stahl, STAHL, true], [-9, 3.4, 3.4, 2, messing, STAHL], [-7, 3.8, 3.8, 2, messing, STAHL], [-2.4, 4.6, 4.6, 2, messing, STAHL, true], [-2.4, 4.5, 4.5, 2, wachs, GUMMI], [-0.8, 4, 4, 2, wachs, GUMMI], [0.6, 2.4, 2.4, 2, wachs, GUMMI], [0.9, 0, 0, 2, wachs, GUMMI]
-    ], 40);
+      [-46, 0, 0, 2, holz, HOLZ], [-46, 21, 21, 2, holz, HOLZ, true], [-43, 21.5, 21.5, 2, holz, HOLZ], [-40, 20, 20, 2, holz, HOLZ, true], [-40, 7, 7, 2, messing, GEDREHT, true], [-34, 6.4, 6.4, 2, messing, GEDREHT], [-32, 3.6, 3.6, 2, messing, GEDREHT, true],
+      [-32, 2.7, 2.7, 2, stahl, GEDREHT, true], [-9.4, 2.7, 2.7, 2, stahl, GEDREHT, true], [-9.4, 3.3, 3.3, 2, messing, GEDREHT, true], [-8.8, 3.6, 3.6, 2, messing, GEDREHT, true], [-7.4, 3.6, 3.6, 2, messing, GEDREHT, true], [-7.1, 3.3, 3.3, 2, messing, GEDREHT, true], [-6.6, 3.3, 3.3, 2, messing, GEDREHT, true], [-6.4, 3.8, 3.8, 2, messing, GEDREHT, true], [-2.9, 4.6, 4.6, 2, messing, GEDREHT, true], [-2.4, 4.4, 4.4, 2, messing, GEDREHT, true], [-2.4, 4.3, 4.3, 2, wachs, KITT], [-1.7, 4.25, 4.25, 2, wachs, KITT], [-0.6, 3.7, 3.7, 2, wachs, KITT], [0.4, 2.5, 2.5, 2, wachs, KITT], [0.9, 0, 0, 2, wachs, KITT]
+    ], 48);
+    // Teilrad mit 48 Zähnen: rastet jede Facette am richtigen Platz ein
+    zug(n, st, [[-13.6, 2.7, 2.7, 2, messing, GEDREHT], [-13.6, 9.2, 9.2, 2, messing, GEDREHT, true], [-13.3, 9.6, 9.6, 2, messing, GEDREHT, true], [-12.1, 9.6, 9.6, 2, messing, GEDREHT, true], [-11.8, 9.2, 9.2, 2, messing, GEDREHT, true], [-11.8, 6.4, 6.4, 2, messing, GEDREHT, true], [-11.4, 6, 6, 2, messing, GEDREHT, true], [-11.4, 2.7, 2.7, 2, messing, GEDREHT]], 192,
+      (p) => { const r = Math.hypot(p[0], p[2]); if (r < 8) return p; const k = 1 + 0.075 * Math.max(-1, Math.min(1, 1.8 * cos(Math.atan2(p[2], p[0]) * 48))) - 0.05; return [p[0] * k, p[1], p[2] * k]; });
     return fertig(n, st);
   }
+
+  // Lack zwischen Kelch und schrägem Stein, Radius 1
+  function lacktropfen() { const n = netz(), st = [], w = [0.2, 0.09, 0.06], l = []; for (let i = 0; i <= 12; i++) { const a = -PI / 2 + PI * i / 12; l.push([sin(a), cos(a), cos(a), 2, w, KITT]); } zug(n, st, l, 28); return fertig(n, st); }
 
   // Samtkissen in der Vitrine, liegt auf y = 0
   function kissen() {
@@ -226,7 +232,7 @@
     meissel: einmal('meissel', meissel), hammer: einmal('hammer', hammer), pickel: einmal('pickel', pickel), pinsel: einmal('pinsel', pinsel),
     schaufel: einmal('schaufel', schaufel), stab: einmal('stab', stab), harke: einmal('harke', harke), kelle: einmal('kelle', kelle),
     schaber: einmal('schaber', schaber), nadel: einmal('nadel', nadel), balg: einmal('balg', balg),
-    scheibe: einmal('scheibe', () => scheibe(false)), polierscheibe: einmal('polierscheibe', () => scheibe(true)), kitt: einmal('kitt', kitt), kissen: einmal('kissen', kissen),
+    scheibe: einmal('scheibe', () => scheibe(false)), polierscheibe: einmal('polierscheibe', () => scheibe(true)), kitt: einmal('kitt', kitt), lacktropfen: einmal('lacktropfen', lacktropfen), kissen: einmal('kissen', kissen),
     splitter: einmal('splitter', splitter), tisch: einmal('tisch', tisch),
     schrank: (s, z) => einmal('schrank' + s + z, () => schrank(s, z))(), MEISSEL_LANG: 86, FACH
   };

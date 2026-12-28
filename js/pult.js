@@ -19,7 +19,7 @@
     /* tu: { melde, zu(ort), vitrine(fund), brumme } */
     constructor(el, werk, tu) {
       this.el = el; this.w = werk; this.tu = tu; this.fassen = false;
-      new ResizeObserver(() => { werk.unten = el.hidden ? 0 : el.offsetHeight + 14; werk.wach(); }).observe(el);
+      new ResizeObserver(() => { werk.unten = el.hidden || innerHeight <= 480 && /schleifen|polieren/.test(el.dataset.phase) ? 0 : el.offsetHeight + 14; werk.wach(); }).observe(el);
       el.addEventListener('click', (e) => { const k = e.target.closest('[data-p]'); if (k) this.klick(k.dataset.p, k.dataset.x); });
       el.addEventListener('input', (e) => { const n = e.target.dataset.w; if (n) werk.setze(n, +e.target.value); });
       const halt = (an) => (e) => { if (!e.target.closest('.halten')) return; if (an) { e.preventDefault(); try { e.target.closest('.halten').setPointerCapture(e.pointerId); } catch (x) { /* schon weg */ } } werk.halte(an); };
@@ -41,9 +41,15 @@
     }
     ereignis(name, x) {
       const w = this.w, el = this.el;
-      if (name === 'phase') { if (w.phase === 'schleifen' && !Stand.d.gelernt.schleifen) { Stand.d.gelernt.schleifen = true; Stand.schreib(); this.tu.melde(T('schleifTipp'), 6500); } this.zeichne(); }
-      else if (name === 'wert') this.werte(); else if (name === 'tiefe') this.tiefe();
-      else if (name === 'stufe') { this.tu.brumme(x === 1 ? [14, 30, 14] : 14); this.tu.melde(T(x === 1 ? 'genau' : x > 0.75 ? 'fastGenau' : 'zuTief'), 1300); }
+      if (name === 'phase') this.zeichne();
+      else if (name === 'haelt') el.classList.toggle('haelt', x); else if (name === 'treffer') this.tu.brumme(12);
+      else if (name === 'wert') this.werte();
+      else if (name === 'stufe') {
+        // Das Ergebnis steht kurz dort, wo sonst der Hinweis steht. Den Rest sagt das Licht am Stein.
+        this.tu.brumme(x === 1 ? [14, 30, 14] : 14); this.wort = [T(x === 1 ? 'genau' : x > 0.75 ? 'fastGenau' : 'zuTief'), x === 1 ? 'gut' : x > 0.75 ? 'halb' : 'schlecht']; clearTimeout(this.uhr);
+        this.uhr = setTimeout(() => { this.wort = null; const q = el.querySelector('.hinweis'); if (q) { q.className = 'hinweis'; q.textContent = this.hinweis(); } }, 1500);
+        if (!Stand.d.gelernt.schleifen) { Stand.d.gelernt.schleifen = true; Stand.schreib(); }
+      }
       else if (name === 'fertig') { this.fassen = false; if (x.id) { this.rekord = Stand.schleife(x.id, x.schliff); } else this.rekord = null; }
       else if (name === 'zaehlt') { const q = el.querySelector('.wert'); if (q) q.textContent = D.P(x); }
       else if (name === 'stempel') { const q = el.querySelector('.schau'); if (q) q.classList.add('fertig'); this.tu.brumme([20, 40, 60]); }
@@ -54,8 +60,8 @@
       q('.ct').textContent = D.karat(w.ct); q('.aus').textContent = T('ausbeute', { p: D.P(w.formVol * Math.pow(w.s, 3) / w.roh.vol) });
       if (!w.glatt) { const b = w.brillanz(); q('.bri b').textContent = D.P(b); q('.bri i').style.setProperty('--voll', b); q('.bri').classList.toggle('gold', b >= 0.95); for (const k of ['pav', 'kro']) { const e = q(`[data-w="${k}"]`); if (e) { e.value = w[k]; e.nextElementSibling.textContent = Math.round(w[k]) + '°'; } } }
     }
-    tiefe() { const w = this.w, m = this.el.querySelector('.tiefe'); if (m) { m.style.setProperty('--p', w.phase === 'polieren' ? w.pol : Math.min(1, w.p / D.WERK.ENDE)); m.classList.toggle('gruen', w.phase === 'schleifen' && w.p >= D.WERK.GRUEN && w.p <= 1); m.classList.toggle('rot', w.phase === 'schleifen' && w.p > 1); } }
     stufenname(s) { const m = /^(\D+)(\d)$/.exec(s); return m ? T('st_' + m[1] + 'N', { n: m[2] }) : T('st_' + s); }
+    hinweis() { return T(this.w.phase === 'polieren' ? 'haltPolieren' : Stand.d.gelernt.schleifen ? 'haltSchleifen' : 'schleifTipp'); }
     zeichne() {
       const w = this.w, el = this.el, p = w.phase, name = w.fund ? T(w.fund.art) : ''; el.dataset.phase = p; let h = '';
       if (p === 'wahl') {
@@ -69,8 +75,7 @@
           <div class="unter"><button type="button" class="taste" data-p="wahl">${T('andererStein')}</button><button type="button" class="taste" data-p="lage">${T('besteLage')}</button><button type="button" class="taste voll" data-p="los">${T('schleifen')}</button></div>`;
       } else if (p === 'schleifen' || p === 'polieren') {
         const n = w.stufen.length, punkte = w.stufen.map((s, i) => { const g = w.genau[i]; return `<i class="${g === undefined ? (i === w.stufe ? 'jetzt' : '') : g === 1 ? 'gut' : g > 0.75 ? 'halb' : 'schlecht'}"></i>`; }).join('');
-        h = `<div class="kopfzeile"><h2>${p === 'polieren' ? T('polieren') : this.stufenname(w.stufen[w.stufe])}</h2><span class="stufen" role="img" aria-label="${Math.min(w.stufe + 1, n)} / ${n}">${punkte}</span></div>
-          <div class="tiefe${p === 'polieren' ? ' polier' : ''}" style="--a:${D.WERK.GRUEN / D.WERK.ENDE};--b:${1 / D.WERK.ENDE}"><i></i><b></b></div><button type="button" class="taste voll halten">${T(p === 'polieren' ? 'haltPolieren' : 'haltSchleifen')}</button>`;
+        h = `<button type="button" class="halten"><span class="stufen" role="img" aria-label="${Math.min(w.stufe + 1, n)} / ${n}">${punkte}</span><b>${p === 'polieren' ? T('polieren') : this.stufenname(w.stufen[w.stufe])}</b><span class="hinweis ${this.wort ? this.wort[1] : ''}">${this.wort ? this.wort[0] : this.hinweis()}</span></button>`;
       } else if (p === 'fertig') {
         const g = w.eintrag.schliff, r = g.b >= 0.95 ? 3 : g.b >= 0.85 ? 2 : g.b >= 0.6 ? 1 : 0, fa = w.eintrag.fassung, teile = [[w.glatt ? null : 'brillanz', g.br], ['praezision', g.pr], ['reinheit', g.re]].filter((x) => x[0]).map((x) => `${T(x[0])} ${D.P(x[1])}`).join(', ');
         const erze = Object.keys(D.ADERN).map((k) => [k, Math.floor(Stand.d.erze[k] || 0)]).sort((a, b) => b[1] - a[1]), reicht = erze.filter((e) => e[1] >= D.WERK.FASSUNG);
@@ -78,7 +83,7 @@
         h = `<div class="schau r${r}"><h2>${name}, ${T('f_' + g.form)}</h2><p class="wert" aria-hidden="true">${D.P(0)}</p><div class="nach"><p class="rang">${D.karat(g.ct)}, ${D.schliffWort(g.b)}</p><p class="leise">${teile}</p>${this.rekord ? `<p class="neu">${this.rekord}</p>` : fa ? `<p class="neu">${T(fa.art + 'Aus', { m: T('metall_' + fa.metall) })}</p>` : w.probe ? `<p class="neu">${T('uebungFertig')}</p>` : ''}
           ${auswahl}<div class="unter">${w.probe || fa ? '' : `<button type="button" class="taste" data-p="fassen" aria-expanded="${this.fassen}">${T('fassen')}</button>`}${w.probe ? '' : `<button type="button" class="taste" data-p="vitrine">${T('vitrine')}</button><button type="button" class="taste" data-p="juwelier">${T('verkaufen')}</button>`}<button type="button" class="taste voll" data-p="wahl">${T('naechsterStein')}</button></div></div></div>`;
       }
-      el.innerHTML = h; el.hidden = false; if (p === 'plan') this.werte(); if (p === 'fertig' && w.gestempelt) { el.querySelector('.schau').classList.add('fertig'); el.querySelector('.wert').textContent = D.P(w.eintrag.schliff.b); }
+      const fokus = document.activeElement && document.activeElement.classList.contains('halten'); el.innerHTML = h; el.hidden = false; if (fokus) { const q = el.querySelector('.halten'); if (q) q.focus({ preventScroll: true }); } if (p === 'plan') this.werte(); if (p === 'fertig' && w.gestempelt) { el.querySelector('.schau').classList.add('fertig'); el.querySelector('.wert').textContent = D.P(w.eintrag.schliff.b); }
       const an = el.querySelector('.formen [aria-pressed="true"]'); if (an) an.scrollIntoView({ block: 'nearest', inline: 'center' });
     }
   }

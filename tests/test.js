@@ -1,10 +1,10 @@
 /* Tests der Spiellogik ohne Anzeige.
    Aufruf aus dem Projektordner, mit Node oder mit dem Node aus VS Code (siehe README):
      node tests/test.js            alle Gruppen
-     node tests/test.js regeln     nur eine Gruppe (regeln, muscheln, steine, schliff, laden, block, schonend, spiel, berg, hang, hiebe, abbau, strand, graben) */
+     node tests/test.js regeln     nur eine Gruppe (regeln, muscheln, steine, schliff, werkstatt, laden, block, schonend, spiel, berg, hang, hiebe, abbau, strand, graben) */
 'use strict';
 const path = require('path'), { Worker, isMainThread, workerData, parentPort } = require('worker_threads');
-for (const f of ['katalog', 'regeln', 'muscheln', 'meer', 'schliff', 'steine', 'berg', 'strand', 'netz', 'block', 'bilder', 'texte', 'juwelier']) require(path.join(__dirname, '..', 'js', f + '.js'));
+for (const f of ['katalog', 'regeln', 'muscheln', 'meer', 'schliff', 'steine', 'berg', 'strand', 'netz', 'block', 'formen', 'bild', 'bilder', 'texte', 'spiel', 'schmuck', 'funkeln', 'werkstatt', 'juwelier']) require(path.join(__dirname, '..', 'js', f + '.js'));
 const D = globalThis.Digle;
 
 let gut = 0, schlecht = 0;
@@ -417,6 +417,35 @@ gruppen.schliff = () => {
   const I = [1, 0, 0, 0, 1, 0, 0, 0, 1], e = G.entwurf('brillant', q), raus = [], quote = [];
   for (const a of D.STEINLISTE.filter((x) => D.EDEL[x].klar)) { const roh = D.rohstein(a, 0), E = roh.E || roh.ebenen, f = E && G.einpassen(E, e.ecken, I); if (!f || !(f.s > 1)) { raus.push(a); continue; } quote.push(e.vol * f.s ** 3 / roh.vol); if (!e.ecken.every((p) => E.every((h) => h[0] * (p[0] * f.s + f.c[0]) + h[1] * (p[1] * f.s + f.c[1]) + h[2] * (p[2] * f.s + f.c[2]) <= h[3] + 0.02))) raus.push(a + ' ragt heraus'); }
   pruefe(quote.length + ' klare Rohsteine: ein Brillant passt ganz hinein', raus.length === 0 && quote.every((x) => x > 0.03 && x < 0.8), raus.join(', ') + ' Ausbeute ' + (Math.min(...quote) * 100).toFixed(0) + ' bis ' + (Math.max(...quote) * 100).toFixed(0) + ' %');
+};
+
+// ---------- Werkstatt ----------
+// Schleift einen Stein von Anfang bis Ende. bis = Tiefe, bei der losgelassen wird
+function schleife(fund, form, bis) {
+  const rufe = {}, ton = new Proxy({}, { get: (_, k) => () => { rufe[k] = (rufe[k] || 0) + 1; } }), stufen = [], W = new D.Werkstatt({ netzWeg() {}, vor() {} }, ton, (n, x) => { if (n === 'stufe') stufen.push(x); });
+  const lauf = (t) => { for (let i = 0; i < t * 60; i++) { W.schritt(1 / 60, 1280, 800); pruefSzene(W.szene()); } }; let gruen = 0, schlecht = 0, meist = 0;
+  const pruefSzene = (s) => { meist = Math.max(meist, s.funken.n); for (const p of [s.funken, s.staub]) for (let i = 0; i < p.n * 8; i++) if (!Number.isFinite(p.d[i])) schlecht++; if (s.flecken) for (let i = 0; i < s.flecken.n * 8; i++) if (!Number.isFinite(s.flecken.d[i])) schlecht++; };
+  globalThis.innerHeight = globalThis.innerHeight || 800; W.oeffne(); W.nimm(fund); if (form) W.setze('form', form); W.besteLage(); lauf(1); W.beginne(); const s0 = W.s;
+  for (let k = 0; k < 40 && W.phase === 'schleifen'; k++) { lauf(1); const st = W.stufe; W.halte(true); let n = 0, g = 0; while (W.phase === 'schleifen' && W.stufe === st && W.p < bis && n++ < 900) { lauf(1 / 60); if (W.p >= D.WERK.GRUEN && W.p <= 1) g++; } if (!gruen || g < gruen) gruen = g; W.halte(false); }
+  lauf(1); const polier = W.phase; W.halte(true); for (let i = 0; i < 20 && W.phase === 'polieren'; i++) { lauf(1); W.halte(true); } lauf(3);
+  return { W, rufe, stufen, polier, gruen: gruen / 60, schlecht, meist, s0 };
+}
+gruppen.werkstatt = () => {
+  const genau = schleife({ art: 'diamant', farbe: 0, z: 1, schaeden: [], id: 0 }, 'brillant', 0.95), g = genau.W.eintrag && genau.W.eintrag.schliff;
+  pruefe('Ein Brillant geht durch alle Stufen, Politur und Schluss', genau.polier === 'polieren' && genau.W.phase === 'fertig' && genau.stufen.length === genau.W.stufen.length, genau.W.phase + ' ' + genau.stufen.length);
+  pruefe('Bei Grün losgelassen ist genau, ohne Verlust an Grösse', genau.stufen.every((x) => x === 1) && nahe(genau.W.s, genau.s0, 1e-6) && g.pr === 1);
+  pruefe('In jeder Stufe klingt die Glocke einmal', genau.rufe.treffer === genau.stufen.length, genau.rufe.treffer + ' von ' + genau.stufen.length);
+  const spaet = schleife({ art: 'diamant', farbe: 0, z: 1, schaeden: [], id: 0 }, 'brillant', 1.15);
+  pruefe('Zu tief geschliffen kostet Präzision und Grösse', spaet.stufen.every((x) => x < 0.8) && spaet.W.s < spaet.s0 * 0.99 && spaet.W.eintrag.schliff.pr < 0.8);
+  pruefe('Zum Loslassen bleibt Zeit', spaet.gruen >= 0.2, (spaet.gruen * 1000).toFixed(0) + ' ms im grünen Feld');
+  const rund = schleife({ art: 'malachit', farbe: 0, z: 1, schaeden: [], id: 0 }, null, 0.95); pruefe('Ein Cabochon wird ebenso fertig', rund.W.phase === 'fertig' && rund.stufen.every((x) => x === 1));
+  pruefe('Funken, Tropfen und Lichtflecken haben gültige Werte und Platz im Puffer', [genau, spaet, rund].every((x) => x.schlecht === 0 && x.meist <= 640), 'höchstens ' + Math.max(genau.meist, spaet.meist, rund.meist));
+  // Schwerpunkte der Facetten: ihre Flächen ergeben zusammen die Oberfläche, und jeder liegt auf seiner Ebene
+  const n = D.schmuck.schliffnetz(genau.W.eintrag), dinge = D.schmuck.zeige(genau.W.eintrag, D.Quat.achse([1, 0, 0], 0.78), [0, 46, 0]), raus = new Float32Array(D.funkeln.MAX * 8), l = D.funkeln.flecken(dinge[0], [-150, 250, 130], 1, raus);
+  let ober = 0, weit = 0; for (let i = 0; i < n.idx.length; i += 3) { const p = [0, 1, 2].map((k) => Array.from(n.pos.subarray(n.idx[i + k] * 3, n.idx[i + k] * 3 + 3))), u = D.V3.minus(p[1], p[0]), v = D.V3.minus(p[2], p[0]); ober += D.V3.lang(D.V3.kreuz(u, v)) / 2; }
+  let summe = 0; for (let k = 0; k < n.mitten.length; k += 4) { summe += n.mitten[k + 3]; if (n.mitten[k + 3] > 0) weit = Math.max(weit, Math.abs(n.ebenen[k] * n.mitten[k] + n.ebenen[k + 1] * n.mitten[k + 1] + n.ebenen[k + 2] * n.mitten[k + 2] - n.ebenen[k + 3])); }
+  pruefe('Facettenflächen und ihre Mitten stimmen', nahe(summe, ober, ober * 1e-3) && weit < 1e-3, summe.toFixed(1) + ' / ' + ober.toFixed(1) + ' mm²');
+  let weich = 0; for (let i = 0; i < l.n; i++) if (raus[i * 8 + 6] > 0.5) weich++; pruefe('Ein Diamant wirft Lichtflecken mit Farbband auf den Tisch', l.n > 15 && l.n <= D.funkeln.MAX && weich > 5, l.n + ' Flecken, ' + weich + ' mit breitem Farbband');
 };
 
 // ---------- Juwelier und Texte ----------

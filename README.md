@@ -11,7 +11,8 @@ am Fund landet, hinterlässt Kratzer, Risse und Bruchkanten, die für immer zu s
   Rohdiamanten im Kimberlit. Beim Abbauen fällt je nach Ader ein anderes Erz an. Es wird gewogen, liefert Metall für
   Fassungen, und nach 300 g folgt eine reiche Ader mit einem sicher neuen Mineral.
 - **Werkstatt**: Klare Rohsteine bekommen einen von zehn Facettenschliffen, undurchsichtige einen glatten Schliff. Lage im
-  Rohstein, Winkel, Schleifen und Polieren bestimmen Gewicht und Brillanz. Danach fasst man den Stein als Ring oder Anhänger.
+  Rohstein, Winkel, Schleifen und Polieren bestimmen Gewicht und Brillanz. Geschliffen wird Facette um Facette unter
+  Wasser: Stein gedrückt halten und loslassen, sobald seine Kanten grün leuchten. Danach fasst man ihn als Ring oder Anhänger.
 - **Juwelier**: kauft Rohsteine, geschliffene Steine und Schmuck, verkauft Metall und Aderkarten. Jeden Tag sucht er etwas
   anderes und zahlt dafür die Hälfte mehr.
 
@@ -63,10 +64,11 @@ Dateien aus dem Cache. Dasselbe gilt für `arten.webp?v=` in `css/stil.css`.
 - `js/block.js` – Gips, Fels oder Sand mit Härte je Zelle: Schlag, Erzwaage, schonende Werkzeuge, nachrutschender Sand, lose Brocken, freier Anteil, Bergen, Speichern
 - `js/netz.js` – Oberfläche aus dem Raster (Surface Nets), rechnet im Worker und zur Not ohne
 - `js/formen.js` – Werkzeuge, Tisch, Schrank, Schleifscheibe
-- `js/bild.js` – Renderer: Licht, Schatten, Tiefenschärfe, Schäden, Gestein, Sand, Meer, Kristalle und Lichtwege im geschliffenen Stein
+- `js/bild.js` – Renderer: Licht, Schatten, Tiefenschärfe, Schäden, Gestein, Sand, Meer, Kristalle, matte und polierte Facetten, Lichtwege im geschliffenen Stein, Lichthof und Sternstrahlen
 - `js/ton.js` – alle Klänge per WebAudio
 - `js/spiel.js` – Ablauf an den drei Orten, Kamera, Werkzeugführung, Enthüllung
 - `js/werkstatt.js`, `js/pult.js` – Schleifen und Fassen, dazu die Bedienung
+- `js/funkeln.js` – Lichtflecken auf dem Tisch: verfolgt Lampenstrahlen durch den geschliffenen Stein, je Farbe gebrochen
 - `js/juwelier.js` – Preise, Tageswunsch, Theke
 - `js/vitrine.js`, `js/stand.js`, `js/texte.js` (Deutsch und Englisch), `js/app.js` (Oberfläche und Eingaben)
 - `js/bilder.js`, `bilder/arten.webp` – Reihenfolge und Blatt der kleinen Bilder, gemacht mit `tools/bilder.js`
@@ -76,7 +78,7 @@ Bilderblatt neu machen. Die Tests melden, wenn etwas davon fehlt.
 
 ## Tests
 
-`tests/test.js` prüft Formeln, alle 144 Körper, Schliffe, Preise, Block, Fels und Sand, und an jedem Ort spielen drei
+`tests/test.js` prüft Formeln, alle 144 Körper, Schliffe, die Werkstatt, Preise, Block, Fels und Sand, und an jedem Ort spielen drei
 Probespieler (grob, normal, vorsichtig). Lange Durchläufe verteilen sich auf mehrere Kerne. Mit Node:
 
 ```powershell
@@ -89,8 +91,8 @@ Ohne Node geht es auch mit dem Programm von VS Code:
 $env:ELECTRON_RUN_AS_NODE = '1'; & "$env:LOCALAPPDATA\Programs\Microsoft VS Code\Code.exe" tests/test.js | Out-Host; Remove-Item Env:ELECTRON_RUN_AS_NODE
 ```
 
-Einzelne Gruppen: `regeln`, `muscheln`, `steine`, `schliff`, `laden`, `block`, `schonend`, `spiel`, `berg`, `hang`, `hiebe`,
-`abbau`, `strand` oder `graben` anhängen.
+Einzelne Gruppen: `regeln`, `muscheln`, `steine`, `schliff`, `werkstatt`, `laden`, `block`, `schonend`, `spiel`, `berg`, `hang`,
+`hiebe`, `abbau`, `strand` oder `graben` anhängen.
 
 Im Browser: `?dev=1` legt `window.digle` offen. Danach in der Konsole `await import('/tools/probe.js')`, dann spielt
 `await probe.fund(0)` einen Fund frei, und `await probe.pixel()` sucht ungültige Bildpunkte. `tools/schau.js` zeigt viele
